@@ -1,0 +1,9 @@
+{
+  "version": "2.2.1",
+  "repo": "gangerw1/Question-Breaker",
+  "apkPrefix": "ttsx-quiz",
+  "mirrors": [
+    "https://ghfast.top/",
+    "https://gh-proxy.com/"
+  ]
+}
