@@ -1,0 +1,672 @@
+{
+ "基础强化班-考试": {
+  "生理 绪论、跨膜转运 课后巩固": {
+   "subject": "生理",
+   "count": 1,
+   "ans": 1,
+   "paperId": 208649
+  },
+  "生理 细胞电活动、骨骼肌收缩 课后巩固": {
+   "subject": "生理",
+   "count": 1,
+   "ans": 1,
+   "paperId": 208695
+  },
+  "生理+生化 细胞信号转导 课后巩固": {
+   "subject": "生理+生化",
+   "count": 10,
+   "ans": 10,
+   "paperId": 208853
+  },
+  "生理 血液 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 208939
+  },
+  "生理 心脏泵血、血压 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 208988
+  },
+  "生理 微循环和冠脉循环、心肌电活动和特性 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209214
+  },
+  "生理 心血管调节、通气功能的评价 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209236
+  },
+  "生理 肺通气、肺换气和气体运输、呼吸调节 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209254
+  },
+  "生理 消化和吸收 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209276
+  },
+  "生理 能量代谢和体温、泌尿概述、肾小球滤过 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209336
+  },
+  "生理 小管重吸收和分泌、尿浓缩稀释、调节 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209298
+  },
+  "生理 感觉器官的功能、神经元及胶质细胞 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209411
+  },
+  "生理 突触传递、中枢抑制和易化，递质和受体 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209343
+  },
+  "生理 神经系统调控躯体运动，脑电波、睡眠、脑高级功能、下丘脑 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209415
+  },
+  "生理 内分泌概述、钙调节激素、生长激素、胰岛素和胰高血糖素 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209382
+  },
+  "生理 甲状腺激素、糖皮质激素 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209383
+  },
+  "生理 生殖 课后巩固": {
+   "subject": "生理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209467
+  },
+  "病理 消化系统疾病 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209505
+  },
+  "病理 循环系统疾病 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209506
+  },
+  "病理 生殖系统疾病、乳腺疾病 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209515
+  },
+  "病理 呼吸系统疾病 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209602
+  },
+  "病理 内分泌系统疾病、免疫性疾病 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209648
+  },
+  "病理 传染病、损伤的修复 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209652
+  },
+  "病理 适应和损伤 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 209653
+  },
+  "病理 局部血液循环障碍、炎症 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 210682
+  },
+  "病理 肿瘤 课后巩固": {
+   "subject": "病理",
+   "count": 10,
+   "ans": 10,
+   "paperId": 210690
+  },
+  "课后巩固 生物化学": {
+   "subject": "生化",
+   "count": 30,
+   "ans": 30,
+   "paperId": 211741
+  },
+  "课后巩固 内科含诊断1": {
+   "subject": "内科含诊断",
+   "count": 16,
+   "ans": 16,
+   "paperId": 211075
+  },
+  "课后巩固 内科含诊断2": {
+   "subject": "内科含诊断",
+   "count": 19,
+   "ans": 19,
+   "paperId": 211161
+  },
+  "课后巩固 内科含诊断3": {
+   "subject": "内科含诊断",
+   "count": 18,
+   "ans": 18,
+   "paperId": 211284
+  },
+  "课后巩固 内科含诊断4": {
+   "subject": "内科含诊断",
+   "count": 12,
+   "ans": 12,
+   "paperId": 211411
+  },
+  "课后巩固 内科含诊断5": {
+   "subject": "内科含诊断",
+   "count": 12,
+   "ans": 12,
+   "paperId": 211428
+  },
+  "课后巩固 内科含诊断6": {
+   "subject": "内科含诊断",
+   "count": 15,
+   "ans": 15,
+   "paperId": 211625
+  },
+  "课后巩固 内科含诊断7": {
+   "subject": "内科含诊断",
+   "count": 15,
+   "ans": 15,
+   "paperId": 211720
+  },
+  "课后巩固 内科含诊断8": {
+   "subject": "内科含诊断",
+   "count": 19,
+   "ans": 19,
+   "paperId": 211726
+  },
+  "课后巩固 外科1": {
+   "subject": "外科",
+   "count": 17,
+   "ans": 17,
+   "paperId": 211727
+  },
+  "课后巩固 外科2": {
+   "subject": "外科",
+   "count": 15,
+   "ans": 15,
+   "paperId": 211737
+  },
+  "课后巩固 外科3": {
+   "subject": "外科",
+   "count": 17,
+   "ans": 17,
+   "paperId": 211665
+  },
+  "课后巩固 外科4": {
+   "subject": "外科",
+   "count": 16,
+   "ans": 16,
+   "paperId": 211666
+  },
+  "课后巩固 外科5": {
+   "subject": "外科",
+   "count": 15,
+   "ans": 15,
+   "paperId": 211738
+  },
+  "课后巩固 外科6": {
+   "subject": "外科",
+   "count": 23,
+   "ans": 23,
+   "paperId": 211739
+  }
+ },
+ "基础强化班-文件": {
+  "生理阶段考试": {
+   "subject": "生理",
+   "count": 62,
+   "ans": 50,
+   "paperId": null
+  },
+  "病理阶段考试": {
+   "subject": "病理",
+   "count": 51,
+   "ans": 49,
+   "paperId": null
+  },
+  "生化阶段考试": {
+   "subject": "生化",
+   "count": 25,
+   "ans": 24,
+   "paperId": null
+  },
+  "内科含诊断阶段考试": {
+   "subject": "内科",
+   "count": 116,
+   "ans": 86,
+   "paperId": null
+  },
+  "外科阶段考试": {
+   "subject": "外科",
+   "count": 37,
+   "ans": 34,
+   "paperId": null
+  },
+  "摸底考试": {
+   "subject": "综合",
+   "count": 165,
+   "ans": 102,
+   "paperId": null
+  }
+ },
+ "冲刺班-文件": {
+  "精选执医内外科真题(上)": {
+   "subject": "内外科",
+   "count": 197,
+   "ans": 0,
+   "paperId": null,
+   "subjects": {
+    "内科": 115,
+    "外科": 82
+   }
+  },
+  "冲刺押题阶段考试": {
+   "subject": "综合",
+   "count": 165,
+   "ans": 101,
+   "paperId": null
+  }
+ },
+ "狂背专用模拟题": {
+  "生理 第一章 绪论": {
+   "subject": "生理",
+   "count": 3,
+   "ans": 3,
+   "paperId": null
+  },
+  "生理 第二章 细胞的基本功能": {
+   "subject": "生理",
+   "count": 30,
+   "ans": 30,
+   "paperId": null
+  },
+  "生理 第三章 血液": {
+   "subject": "生理",
+   "count": 17,
+   "ans": 17,
+   "paperId": null
+  },
+  "生理 第四章 血液循环": {
+   "subject": "生理",
+   "count": 39,
+   "ans": 39,
+   "paperId": null
+  },
+  "生理 第五章 呼吸": {
+   "subject": "生理",
+   "count": 23,
+   "ans": 23,
+   "paperId": null
+  },
+  "生理 第六章 消化": {
+   "subject": "生理",
+   "count": 20,
+   "ans": 20,
+   "paperId": null
+  },
+  "生理 第七章 能量代谢和体温": {
+   "subject": "生理",
+   "count": 8,
+   "ans": 7,
+   "paperId": null
+  },
+  "生理 第八章 泌尿": {
+   "subject": "生理",
+   "count": 27,
+   "ans": 27,
+   "paperId": null
+  },
+  "生理 第九章 感觉器官的功能": {
+   "subject": "生理",
+   "count": 18,
+   "ans": 18,
+   "paperId": null
+  },
+  "生理 第十章 神经系统": {
+   "subject": "生理",
+   "count": 35,
+   "ans": 35,
+   "paperId": null
+  },
+  "生理 第十一章 内分泌": {
+   "subject": "生理",
+   "count": 32,
+   "ans": 32,
+   "paperId": null
+  },
+  "生理 第十二章 生殖": {
+   "subject": "生理",
+   "count": 15,
+   "ans": 15,
+   "paperId": null
+  },
+  "病理 第一章 消化系统": {
+   "subject": "病理",
+   "count": 19,
+   "ans": 19,
+   "paperId": null
+  },
+  "病理 第二章 心血管": {
+   "subject": "病理",
+   "count": 17,
+   "ans": 17,
+   "paperId": null
+  },
+  "病理 第三章 呼吸系统疾病": {
+   "subject": "病理",
+   "count": 16,
+   "ans": 16,
+   "paperId": null
+  },
+  "病理 第四章 内分泌系统疾病": {
+   "subject": "病理",
+   "count": 9,
+   "ans": 9,
+   "paperId": null
+  },
+  "病理 第五章 免疫性疾病": {
+   "subject": "病理",
+   "count": 11,
+   "ans": 11,
+   "paperId": null
+  },
+  "病理 第六章 生殖系统疾病": {
+   "subject": "病理",
+   "count": 12,
+   "ans": 12,
+   "paperId": null
+  },
+  "病理 第七章 乳腺疾病": {
+   "subject": "病理",
+   "count": 5,
+   "ans": 5,
+   "paperId": null
+  },
+  "病理 第八章 传染": {
+   "subject": "病理",
+   "count": 17,
+   "ans": 17,
+   "paperId": null
+  },
+  "病理 第九章 损伤的修复、局部循环障碍、炎症与肿瘤": {
+   "subject": "病理",
+   "count": 67,
+   "ans": 67,
+   "paperId": null
+  },
+  "内科 第一章 呼吸": {
+   "subject": "内科",
+   "count": 67,
+   "ans": 67,
+   "paperId": null
+  },
+  "内科 第二章 消化": {
+   "subject": "内科",
+   "count": 52,
+   "ans": 52,
+   "paperId": null
+  },
+  "内科 第三章 泌尿": {
+   "subject": "内科",
+   "count": 38,
+   "ans": 38,
+   "paperId": null
+  },
+  "内科 第四章 血液": {
+   "subject": "内科",
+   "count": 52,
+   "ans": 52,
+   "paperId": null
+  },
+  "内科 第五章 内分泌": {
+   "subject": "内科",
+   "count": 38,
+   "ans": 38,
+   "paperId": null
+  },
+  "内科 第六章 风湿": {
+   "subject": "内科",
+   "count": 25,
+   "ans": 25,
+   "paperId": null
+  },
+  "内科 第七章 中毒": {
+   "subject": "内科",
+   "count": 9,
+   "ans": 9,
+   "paperId": null
+  },
+  "内科 第八章 循环": {
+   "subject": "内科",
+   "count": 75,
+   "ans": 75,
+   "paperId": null
+  },
+  "外科 一、颈部和胸部疾病": {
+   "subject": "外科",
+   "count": 33,
+   "ans": 33,
+   "paperId": null
+  },
+  "外科 二、腹部和肠道疾病": {
+   "subject": "外科",
+   "count": 35,
+   "ans": 35,
+   "paperId": null
+  },
+  "外科 三、肝胆胰脾疾病": {
+   "subject": "外科",
+   "count": 47,
+   "ans": 47,
+   "paperId": null
+  },
+  "外科 四、血管和泌外疾病": {
+   "subject": "外科",
+   "count": 13,
+   "ans": 13,
+   "paperId": null
+  },
+  "外科 五、骨科": {
+   "subject": "外科",
+   "count": 69,
+   "ans": 69,
+   "paperId": null
+  },
+  "外科 六、外科总论": {
+   "subject": "外科",
+   "count": 22,
+   "ans": 22,
+   "paperId": null
+  },
+  "生化 第一部分 物质代谢": {
+   "subject": "生化",
+   "count": 49,
+   "ans": 49,
+   "paperId": null
+  },
+  "生化 第二部分 基因": {
+   "subject": "生化",
+   "count": 47,
+   "ans": 47,
+   "paperId": null
+  },
+  "生化 附录医学人文": {
+   "subject": "生化",
+   "count": 16,
+   "ans": 16,
+   "paperId": null
+  }
+ },
+ "病例分析狂背真题": {
+  "内科 呼吸系统": {
+   "subject": "内科",
+   "count": 69,
+   "ans": 0,
+   "paperId": null
+  },
+  "内科 循环系统": {
+   "subject": "内科",
+   "count": 72,
+   "ans": 0,
+   "paperId": null
+  },
+  "内科 消化系统": {
+   "subject": "内科",
+   "count": 78,
+   "ans": 0,
+   "paperId": null
+  },
+  "内科 泌尿系统": {
+   "subject": "内科",
+   "count": 55,
+   "ans": 0,
+   "paperId": null
+  },
+  "内科 血液系统": {
+   "subject": "内科",
+   "count": 58,
+   "ans": 0,
+   "paperId": null
+  },
+  "内科 内分泌系统": {
+   "subject": "内科",
+   "count": 46,
+   "ans": 0,
+   "paperId": null
+  },
+  "内科 风湿系统": {
+   "subject": "内科",
+   "count": 18,
+   "ans": 0,
+   "paperId": null
+  },
+  "外科 外科总论": {
+   "subject": "外科",
+   "count": 13,
+   "ans": 0,
+   "paperId": null
+  },
+  "外科 颈部和胸部疾病": {
+   "subject": "外科",
+   "count": 24,
+   "ans": 0,
+   "paperId": null
+  },
+  "外科 腹部和肠道疾病": {
+   "subject": "外科",
+   "count": 53,
+   "ans": 0,
+   "paperId": null
+  },
+  "外科 肝胆胰脾疾病": {
+   "subject": "外科",
+   "count": 55,
+   "ans": 0,
+   "paperId": null
+  },
+  "外科 血管和泌外疾病": {
+   "subject": "外科",
+   "count": 8,
+   "ans": 0,
+   "paperId": null
+  },
+  "外科 骨科疾病": {
+   "subject": "外科",
+   "count": 71,
+   "ans": 0,
+   "paperId": null
+  }
+ },
+ "历年真题专用模拟题": {
+  "2017 年": {
+   "subject": "综合",
+   "count": 3,
+   "ans": 0,
+   "paperId": null
+  },
+  "2018 年": {
+   "subject": "综合",
+   "count": 15,
+   "ans": 8,
+   "paperId": null
+  },
+  "2019 年": {
+   "subject": "综合",
+   "count": 23,
+   "ans": 12,
+   "paperId": null
+  },
+  "2020 年": {
+   "subject": "综合",
+   "count": 34,
+   "ans": 17,
+   "paperId": null
+  },
+  "2021 年": {
+   "subject": "综合",
+   "count": 33,
+   "ans": 16,
+   "paperId": null
+  },
+  "2022 年": {
+   "subject": "综合",
+   "count": 24,
+   "ans": 15,
+   "paperId": null
+  },
+  "2023 年": {
+   "subject": "综合",
+   "count": 22,
+   "ans": 18,
+   "paperId": null
+  },
+  "2024 年": {
+   "subject": "综合",
+   "count": 45,
+   "ans": 21,
+   "paperId": null
+  },
+  "2025 年": {
+   "subject": "综合",
+   "count": 51,
+   "ans": 18,
+   "paperId": null
+  }
+ }
+}
