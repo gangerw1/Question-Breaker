@@ -1,0 +1,104 @@
+/* ================= 手机与小屏平板（<= 820px） ================= */
+@media(max-width:820px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:52px minmax(0,1fr)}
+  #menuBtn{display:grid}
+  .progress{left:0;top:52px}
+
+  #sidebar{
+    position:fixed;top:52px;bottom:0;left:0;width:min(286px,84vw);
+    transform:translateX(-102%);transition:transform .22s ease;z-index:30;
+    box-shadow:6px 0 24px rgba(0,0,0,.14);grid-column:1;border-radius:0 18px 18px 0;
+  }
+  #sidebar.open{transform:none}
+  #scrim{inset:52px 0 0 0}
+
+  header{padding:0 8px 0 6px;gap:4px;height:52px}
+  header h1{font-size:14.5px;font-weight:600}
+  .h-sub,.hstat{display:none}
+  .iconbtn{width:36px;height:36px;font-size:15.5px}
+
+  .quick-row{grid-template-columns:repeat(2,1fr)}
+
+  /* 开放式页面布局：题目直接铺在冷灰底上，选项保持白底圆角卡片 */
+  .wrap{padding:14px 14px calc(92px + env(safe-area-inset-bottom))}
+  .card{background:transparent;border:0;box-shadow:none;border-radius:0;padding:0}
+  .qmeta{gap:6px;margin-bottom:12px;font-size:11.5px}
+  .opts{gap:10px}
+  .opt{padding:13px 14px;gap:10px;min-height:52px;border-radius:13px;background:var(--panel)}
+  .opt .k{width:24px;height:24px;font-size:12.5px;border-radius:8px;margin-top:1px}
+  .fill-grid{grid-template-columns:1fr}
+  .toolbar{gap:8px;margin-top:15px}
+  .toolbar .btn{padding:10px 14px;min-width:80px;font-size:13.5px;border-radius:11px}
+  .tb-next{display:none}
+  .verdict{margin-top:14px;padding:11px 13px;font-size:13.5px}
+  .exp-box{background:var(--panel)}
+
+  .undo-bar{bottom:calc(68px + env(safe-area-inset-bottom))}
+  .draft-toolbar{
+    bottom:calc(66px + env(safe-area-inset-bottom));
+    padding:5px 7px;gap:3px;border-radius:13px;max-width:calc(100vw - 14px);
+  }
+  .dt-btn{height:30px;min-width:30px;padding:0 6px}
+  .dt-done{height:30px;padding:0 10px}
+
+  /* 极简三段式单手底栏：上一题 | 1 / 69 | 下一题 */
+  .navbar{
+    left:0;right:0;gap:10px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+    height:auto;min-height:calc(58px + env(safe-area-inset-bottom));
+    justify-content:space-between;
+  }
+  .navbar .spacer,#jumpBtn{display:none}
+  .navbar .btn.sm{
+    flex:1;height:40px;padding:0 10px;font-size:13.5px;font-weight:600;
+    border-radius:11px;border-color:var(--line);background:var(--bg);color:var(--text);
+  }
+  #nextBtn{background:var(--pri);border-color:var(--pri);color:#fff}
+  #nextBtn:disabled{opacity:.38}
+  .navbar .btn.sm:active:not(:disabled){opacity:.84}
+  .navbar .btn.sm:disabled{opacity:.35}
+  .navbar .pos{
+    flex:none;height:40px;min-width:78px;display:grid;place-items:center;
+    font-size:13px;padding:0 12px;border-radius:11px;
+    background:var(--pri-soft);color:var(--pri);font-weight:700;cursor:pointer;
+  }
+
+  .modal-mask{align-items:flex-end;padding:0}
+  .modal-sheet{width:100%;max-height:84vh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+}
+
+/* < 1120px（含手机与平板竖屏）：答题卡改为底部上滑抽屉 + 6 列圆角方格 */
+@media(max-width:1119px){
+  #cardPanel{
+    top:auto;left:0;right:0;bottom:0;width:100%;max-height:76vh;
+    border-left:none;border-top:1px solid var(--line);
+    border-radius:20px 20px 0 0;
+    transform:translateY(104%);
+    box-shadow:0 -12px 36px rgba(0,0,0,.16);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  #cardPanel.open{transform:none}
+  #cardPanel.dragging{transition:none !important}
+  .cp-grab{
+    display:block;width:36px;height:4px;border-radius:2px;
+    background:var(--line);margin:9px auto 2px;flex:none;
+  }
+  .cp-grid{grid-template-columns:repeat(6,1fr);gap:8px;padding:0 14px 16px}
+  .cp-item{border-radius:10px;font-size:13px}
+}
+
+/* 中等平板竖屏（821px ~ 1119px） */
+@media(min-width:821px) and (max-width:1119px){
+  #app{grid-template-columns:240px minmax(0,1fr)}
+  .navbar,.progress{left:240px}
+  .wrap{max-width:740px;padding:22px 24px 120px}
+}
+
+/* 超窄屏（<= 400px） */
+@media(max-width:400px){
+  .hh-row h1{font-size:20px}
+  header{gap:2px;padding:0 6px 0 4px}
+  .iconbtn{width:34px;height:34px}
+  .navbar{gap:7px;padding:7px 9px calc(7px + env(safe-area-inset-bottom))}
+  .navbar .btn.sm{font-size:12.5px}
+  .navbar .pos{min-width:68px;padding:0 9px;font-size:12px}
+}

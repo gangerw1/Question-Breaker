@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>天天师兄 · 题库</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="homeView">
+  <div class="home-wrap">
+    <div class="home-head">
+      <div class="hh-row">
+        <h1>天天师兄 · 题库</h1>
+        <div class="hh-acts">
+          <button class="iconbtn sync-btn" id="homeSyncBtn" title="多端云同步"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span class="sync-dot idle" id="syncDot"></span></button>
+          <button class="iconbtn cl-btn" id="homeChangelogBtn" title="更新日志" aria-label="更新日志"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span class="cl-dot" id="changelogDot"></span></button>
+          <button class="iconbtn" id="homePrefBtn" title="偏好设置"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <button class="iconbtn" id="homeTheme" title="切换主题"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+        </div>
+      </div>
+      <p id="homeMeta">27考研西医综合 · 共 <b id="homeTotal">—</b> 题</p>
+    </div>
+
+    <div class="home-search">
+      <span class="hs-ico" aria-hidden="true"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg></span>
+      <input id="homeSearchInput" type="text" enterkeyhint="search" placeholder="搜索题干、选项、真题出处或笔记…" autocomplete="off">
+      <button type="button" class="hs-clear" id="homeSearchClear" title="清空" style="display:none"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+
+    <button class="cont-card" id="contBtn">
+      <span class="cont-play"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
+      <span class="cont-txt">
+        <span class="cont-t" id="contTitle">开始刷题</span>
+        <span class="cont-s" id="contSub">从第一题开始</span>
+      </span>
+      <span class="cont-arrow"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></span>
+    </button>
+
+    <button class="due-card" id="dueBtn">
+      <span class="due-ico"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></span>
+      <span class="due-txt">
+        <span class="due-t" id="dueTitle">艾宾浩斯 · 今日待复习</span>
+        <span class="due-s" id="dueSub">暂无待复习错题，继续保持</span>
+      </span>
+      <span class="due-badge" id="dueCount">0</span>
+    </button>
+
+    <div class="quick-row">
+      <button class="qcard" data-key="all"><span class="qt">全部题目</span><span class="qn" id="qAll">—</span></button>
+      <button class="qcard" data-key="wrong"><span class="qt">错题本</span><span class="qn qn-bad" id="qWrong">—</span></button>
+      <button class="qcard" data-key="fav"><span class="qt">收藏夹</span><span class="qn qn-fav" id="qFav">—</span></button>
+      <button class="qcard" data-key="graduated"><span class="qt">已斩错题</span><span class="qn qn-ok" id="qGrad">—</span></button>
+    </div>
+
+    <div id="weakWrap" class="weak-wrap"></div>
+
+    <div class="cat-tabs" id="homeCatTabs" role="tablist"></div>
+
+    <div id="homeSections"></div>
+
+    <div class="data-bar">
+      <button class="dbtn" id="expBtn">导出做题记录</button>
+      <button class="dbtn" id="impBtn">导入并合并记录</button>
+      <input type="file" id="impFile" accept=".json,application/json" hidden>
+    </div>
+    <p class="data-tip" id="dataTip">点右上角云朵可开启手机/平板自动云同步；也支持本机 JSON 导出导入，按时间戳智能合并</p>
+    <div class="home-ver-bar">
+      <button type="button" class="ver-log-btn" id="homeVerLogBtn">查看更新日志</button>
+    </div>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <header>
+    <button class="iconbtn" id="homeBtn" title="返回首页"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+    <button class="iconbtn" id="menuBtn" title="目录"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button>
+    <h1>天天师兄<span class="h-sub"> · 题库</span></h1>
+    <div class="spacer"></div>
+    <div class="hstat" id="hstat"></div>
+    <button class="iconbtn draft-btn" id="draftBtn" title="草稿纸（快捷键 D）" aria-pressed="false"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+    <button class="iconbtn pill-toggle" id="reciteBtn" title="背题模式（直接显示答案与解析）">背</button>
+    <button class="iconbtn" id="fontBtn" title="字号与偏好">Aa</button>
+    <button class="iconbtn" id="themeBtn" title="切换主题"><svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+  </header>
+
+  <div class="progress"><i id="progBar"></i></div>
+
+  <aside id="sidebar">
+    <div class="searchwrap">
+      <input id="search" placeholder="搜索题干或选项关键词…" autocomplete="off">
+    </div>
+    <nav id="tree"></nav>
+  </aside>
+  <div id="scrim"></div>
+
+  <main id="quizMain">
+    <div class="wrap" id="wrap"></div>
+  </main>
+
+  <div id="draftLayer" class="draft-layer" aria-hidden="true">
+    <canvas id="draftCanvas"></canvas>
+  </div>
+  <div id="draftToolbar" class="draft-toolbar" role="toolbar" aria-label="草稿工具栏"></div>
+
+  <div id="cpScrim"></div>
+  <aside id="cardPanel">
+    <div class="cp-grab"></div>
+    <div class="cp-head">
+      <span>答题卡</span>
+      <button class="cp-rand" id="cpRandBtn" title="随机跳转一题">随机</button>
+      <button class="cp-x" id="cpClose" title="收起"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="cp-summary" id="cpSummary"></div>
+    <div class="cp-filters" id="cpFilters">
+      <button class="cp-f on" data-f="all">全部</button>
+      <button class="cp-f" data-f="wrong">错题</button>
+      <button class="cp-f" data-f="todo">未做</button>
+      <button class="cp-f" data-f="fav">收藏</button>
+    </div>
+    <div class="cp-legend">
+      <span><i class="lg ok"></i>正确</span>
+      <span><i class="lg bad"></i>错误</span>
+      <span><i class="lg todo"></i>未做</span>
+    </div>
+    <div class="cp-grid" id="cpGrid"></div>
+    <div class="cp-actions">
+      <button id="cpRedoWrong" disabled>重做错题</button>
+      <button id="cpRedoAll" disabled>重做全部</button>
+    </div>
+    <div class="cp-actions cp-actions-sub" id="cpBatchRow" style="display:none">
+      <button id="cpBatchBtn" class="cp-batch-btn">批量粘贴录入本卷答案</button>
+    </div>
+  </aside>
+
+  <div class="undo-bar" id="undoBar" aria-live="polite">
+    <span id="undoMsg">已作答</span>
+    <button class="undo-btn" id="undoBtn">撤回</button>
+  </div>
+
+  <div class="navbar">
+    <button class="btn sm" id="prevBtn">← 上一题</button>
+    <button class="pos" id="posInfo" title="打开答题卡">—</button>
+    <button class="btn sm" id="nextBtn">下一题 →</button>
+    <div class="spacer"></div>
+    <button class="btn sm" id="jumpBtn" title="随机一题">随机</button>
+  </div>
+</div>
+
+<!-- 通用弹层（设置 / 批量录答案 / 单题自录答案） -->
+<div class="modal-mask" id="modalMask" aria-hidden="true">
+  <div class="modal-sheet" id="modalSheet" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2 id="modalTitle">设置</h2>
+      <button class="iconbtn" id="modalClose" title="关闭"><svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-foot" id="modalFoot"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" aria-live="polite"></div>
+
+<script>
+const DATA = __DATA__;
+const TREE = __TREE__;
+const APP_META = __APP_META__;
+const APP_CHANGELOG = __CHANGELOG__;
+/*__JS__*/
+</script>
+</body>
+</html>
