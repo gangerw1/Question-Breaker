@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 本地工具与抓取缓存（含登录态与临时快照）
+.playwright-cli/
+.workbuddy/
+archive/
+
+# 原始 PDF 试卷与第三方平台抓取原数据（仅本地保留）
+raw/
+
+# 本地构建产物、签名密钥与发版归档（APK 通过 GitHub Releases 分发）
+dist/
+刷题.html
+*.apk
+mobile/build/
+mobile/debug.keystore
+mobile/app/assets/index.html
