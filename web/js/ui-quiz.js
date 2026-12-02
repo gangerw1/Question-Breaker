@@ -3,7 +3,8 @@
 
   // 在「错题本 / 今日待复习」模式下，默认给用户干净的二次自测状态，
   // 只有本次会话里实际提交过的题才显示锁定状态，避免每题都要先点「重做本题」。
-  const _sessionAnswered = new Set();
+  // Map<qId, 'ok' | 'bad' | 'done'> 同步提供给答题卡与顶部进度条。
+  const _sessionAnswered = new Map();
   let _autoNextTimer = null;
   let _noteSaveTimer = null;
   let _lastCaseText = null;
@@ -18,6 +19,199 @@
   function isReviewMode() {
     const m = App.Pool.state.mode;
     return m === 'due' || m === 'wrong';
+  }
+
+  function sessionProgress() {
+    const pool = App.Pool.state.pool || [];
+    let done = 0, ok = 0, bad = 0;
+    for (let i = 0; i < pool.length; i++) {
+      const r = _sessionAnswered.get(pool[i].id);
+      if (r) {
+        done++;
+        if (r === 'ok') ok++;
+        else if (r === 'bad') bad++;
+      }
+    }
+    return { total: pool.length, done: done, ok: ok, bad: bad };
+  }
+
+  function buildMetaMasteryHtml(q) {
+    const S = App.Pool.state;
+    const mas = App.Store.mem.mastery[q.id];
+    const parts = [];
+    const need = (App.Store.mem.prefs && App.Store.mem.prefs.graduateStreak) || 2;
+    const now = Date.now();
+
+    if (S.mode === 'due') {
+      if (mas) {
+        const od = App.SRS ? App.SRS.getOverdueDays(mas.nextReviewAt, now) : -1;
+        if (od > 0) parts.push('<span class="tag bad">逾期 ' + od + ' 天</span>');
+        else if (od === 0) parts.push('<span class="tag warn">今日到期</span>');
+        else if (mas.nextReviewAt) parts.push('<span class="tag ok">已顺延·' + App.esc(App.formatDueDate(mas.nextReviewAt)) + '</span>');
+
+        const stage = Math.min((mas.srsStage || 0) + 1, (App.SRS && App.SRS.DAYS ? App.SRS.DAYS.length : 5));
+        if (mas.inWrongBook) {
+          parts.push('<span class="tag grp">第 ' + stage + ' 阶 · 连对 ' + (mas.correctStreak || 0) + '/' + need + '</span>');
+          if (mas.wrongCount > 0) parts.push('<span class="tag bad">错 ' + mas.wrongCount + ' 次</span>');
+        } else if (mas.wrongCount > 0) {
+          parts.push('<span class="tag ok">已斩 · 第 ' + stage + ' 阶巩固</span>');
+        }
+      }
+      return parts.join('');
+    }
+
+    if (S.mode === 'wrong') {
+      if (mas && mas.inWrongBook) {
+        parts.push('<span class="tag bad">错 ' + mas.wrongCount + ' 次 · 连对 ' + (mas.correctStreak || 0) + '/' + need + '</span>');
+        const od = App.SRS ? App.SRS.getOverdueDays(mas.nextReviewAt, now) : -1;
+        if (od > 0) parts.push('<span class="tag warn">逾期 ' + od + ' 天</span>');
+        else if (od === 0) parts.push('<span class="tag warn">今日到期</span>');
+        else if (mas.nextReviewAt) parts.push('<span class="tag ghost">' + App.esc(App.formatDueDate(mas.nextReviewAt)) + '复习</span>');
+        const lw = App.SRS ? App.SRS.formatLastWrong(mas.lastWrongAt, now) : '';
+        if (lw) parts.push('<span class="tag ghost">' + App.esc(lw) + '</span>');
+      } else if (mas && mas.wrongCount > 0) {
+        parts.push('<span class="tag ok">曾错 ' + mas.wrongCount + ' 次·已斩</span>');
+      }
+      return parts.join('');
+    }
+
+    if (mas && mas.wrongCount > 0) {
+      parts.push('<span class="tag ' + (mas.inWrongBook ? 'bad' : 'ok') + '">' +
+        (mas.inWrongBook ? ('错 ' + mas.wrongCount + ' 次') : ('曾错 ' + mas.wrongCount + ' 次·已斩')) + '</span>');
+    }
+    return parts.join('');
+  }
+
+  function refreshMetaMastery(q) {
+    const el = document.getElementById('qmetaSrs');
+    if (el && q) el.innerHTML = buildMetaMasteryHtml(q);
+  }
+
+  function updateReviewBar() {
+    const bar = document.getElementById('reviewBar');
+    if (!bar || !isReviewMode()) return;
+    const S = App.Pool.state;
+    const sp = sessionProgress();
+    const prog = document.getElementById('rbProg');
+    if (prog) {
+      const finished = sp.total > 0 && sp.done >= sp.total;
+      prog.className = 'rb-prog' + (finished ? ' fin' : '');
+      prog.textContent = finished
+        ? ('本轮已刷完 ' + sp.done + '/' + sp.total)
+        : ('本轮 ' + sp.done + '/' + sp.total);
+    }
+    const refBtn = document.getElementById('rbRefresh');
+    if (refBtn) {
+      const liveRows = App.Pool.getReviewRows(S.mode);
+      const liveCnt = S.reviewSubj && S.reviewSubj !== 'all'
+        ? liveRows.filter(function (m) { const q = App.Pool.byId[m.id]; return q && (q.subject || '其他') === S.reviewSubj; }).length
+        : liveRows.length;
+      const needRefresh = (sp.total > 0 && sp.done >= sp.total) || liveCnt !== S.pool.length;
+      refBtn.classList.toggle('hi', needRefresh);
+    }
+  }
+
+  function renderReviewBar() {
+    const S = App.Pool.state;
+    const bar = App.el('div', 'review-bar');
+    bar.id = 'reviewBar';
+
+    const top = App.el('div', 'rb-top');
+    const left = App.el('div', 'rb-info');
+    const title = S.mode === 'due' ? '艾宾浩斯复习' : '错题库';
+    left.appendChild(App.el('span', 'rb-title', title));
+
+    const sp = sessionProgress();
+    const finished = sp.total > 0 && sp.done >= sp.total;
+    const prog = App.el('span', 'rb-prog' + (finished ? ' fin' : ''),
+      finished ? ('本轮已刷完 ' + sp.done + '/' + sp.total) : ('本轮 ' + sp.done + '/' + sp.total));
+    prog.id = 'rbProg';
+    left.appendChild(prog);
+
+    if (S.mode === 'due' && App.SRS) {
+      const ds = App.SRS.getDueStats();
+      if (ds.overdue > 0) {
+        left.appendChild(App.el('span', 'rb-overdue', '含 ' + ds.overdue + ' 逾期'));
+      }
+    }
+    top.appendChild(left);
+
+    const ctrls = App.el('div', 'rb-ctrls');
+    const sorts = App.Pool.REVIEW_SORTS[S.mode] || [];
+    if (sorts.length) {
+      const curSort = App.Pool.getReviewSort(S.mode);
+      const sel = document.createElement('select');
+      sel.className = 'rb-sort';
+      sel.title = '切换题目排序方式';
+      sel.setAttribute('aria-label', '排序方式');
+      sorts.forEach(function (opt) {
+        const o = document.createElement('option');
+        o.value = opt.id;
+        o.textContent = opt.label;
+        if (opt.id === curSort) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.onchange = function () {
+        App.Pool.setReviewSort(S.mode, sel.value);
+        App.Pool.build(true);
+        App.CardUI.invalidate();
+        QuizUI.render();
+        const chosen = sorts.find(function (x) { return x.id === sel.value; });
+        if (chosen) App.toast('已按「' + chosen.label + '」重排');
+      };
+      ctrls.appendChild(sel);
+    }
+
+    const refBtn = App.el('button', 'rb-refresh', '刷新队列');
+    refBtn.id = 'rbRefresh';
+    refBtn.type = 'button';
+    refBtn.title = '移除本轮已斩/已顺延的题目并重新排序';
+    refBtn.onclick = function () {
+      _sessionAnswered.clear();
+      App.Pool.build(true);
+      App.CardUI.invalidate();
+      renderTree();
+      QuizUI.render();
+      App.toast('已刷新队列（共 ' + App.Pool.state.pool.length + ' 题）');
+    };
+    ctrls.appendChild(refBtn);
+    top.appendChild(ctrls);
+    bar.appendChild(top);
+
+    // 科目筛选条（存在 2 个及以上科目时展示）
+    const subjInfo = App.Pool.reviewSubjects(S.mode);
+    if (subjInfo.list.length > 1 || (S.reviewSubj && S.reviewSubj !== 'all')) {
+      const row = App.el('div', 'rb-subjs');
+      const allChip = App.el('button', 'rb-chip' + ((!S.reviewSubj || S.reviewSubj === 'all') ? ' on' : ''),
+        '全部 <span class="n">' + subjInfo.total + '</span>');
+      allChip.type = 'button';
+      allChip.onclick = function () {
+        if (!S.reviewSubj || S.reviewSubj === 'all') return;
+        S.reviewSubj = 'all';
+        App.Pool.build(true);
+        App.CardUI.invalidate();
+        QuizUI.render();
+      };
+      row.appendChild(allChip);
+
+      subjInfo.list.forEach(function (item) {
+        const active = S.reviewSubj === item.subj;
+        const c = App.el('button', 'rb-chip' + (active ? ' on' : ''),
+          App.esc(item.subj) + ' <span class="n">' + item.count + '</span>');
+        c.type = 'button';
+        c.onclick = function () {
+          if (S.reviewSubj === item.subj) return;
+          S.reviewSubj = item.subj;
+          App.Pool.build(true);
+          App.CardUI.invalidate();
+          QuizUI.render();
+        };
+        row.appendChild(c);
+      });
+      bar.appendChild(row);
+    }
+
+    return bar;
   }
 
   function scrollTopInstant() {
@@ -74,6 +268,7 @@
         _sessionAnswered.clear();
         S.mode = m;
         S.filterKey = 'all';
+        S.reviewSubj = 'all';
         App.Pool.build(m !== 'normal');
         App.CardUI.invalidate();
         renderTree();
@@ -391,6 +586,8 @@
         cancelAutoNext();
         App.SRS.setWrongBook(q.id, false);
         App.toast('已移出错题本，历史错次已保留');
+        refreshMetaMastery(q);
+        updateReviewBar();
         renderVerdict();
         App.CardUI.updateSingle(S.idx);
         renderTree();
@@ -401,6 +598,8 @@
       reAddBtn.onclick = function () {
         App.SRS.setWrongBook(q.id, true);
         App.toast('已重新加入错题本并排入明日复习');
+        refreshMetaMastery(q);
+        updateReviewBar();
         renderVerdict();
         App.CardUI.updateSingle(S.idx);
         renderTree();
@@ -425,6 +624,10 @@
   const QuizUI = {
     renderTree: renderTree,
     updateHStat: updateHStat,
+    isReviewMode: isReviewMode,
+    sessionResult: function (qId) {
+      return _sessionAnswered.get(qId) || null;
+    },
     resetSessionFor: function (ids) {
       ids.forEach(function (id) { _sessionAnswered.delete(id); });
     },
@@ -504,6 +707,9 @@
       nb.textContent = hasNextChap ? '下一章 →' : '下一题 →';
 
       wrap.innerHTML = '';
+      if (isReviewMode()) {
+        wrap.appendChild(renderReviewBar());
+      }
       const animDir = _navDir;
       _navDir = null;
       const animCls = animDir === 'next' ? ' anim-next' : animDir === 'prev' ? ' anim-prev' : animDir === 'fade' ? ' anim-fade' : '';
@@ -529,11 +735,9 @@
       if (!q.hasAnswer) {
         meta.appendChild(eff ? App.el('span', 'tag ghost', '自录答案') : App.el('span', 'tag warn', '无官方答案'));
       }
-      const mas = App.Store.mem.mastery[q.id];
-      if (mas && mas.wrongCount > 0) {
-        meta.appendChild(App.el('span', mas.inWrongBook ? 'tag bad' : 'tag ok',
-          mas.inWrongBook ? ('错 ' + mas.wrongCount + ' 次') : ('曾错 ' + mas.wrongCount + ' 次·已斩')));
-      }
+      const srsSpan = App.el('span', 'qmeta-srs', buildMetaMasteryHtml(q));
+      srsSpan.id = 'qmetaSrs';
+      meta.appendChild(srsSpan);
       if (q.shared) meta.appendChild(App.el('span', 'tag ghost', '共用选项'));
 
       function favIconHtml(on) {
@@ -662,8 +866,8 @@
       redo.style.display = S.locked ? '' : 'none';
       redo.onclick = function () {
         cancelAutoNext();
-        // 只清除本轮 attempt，不删除 mastery 历史！
-        App.Store.del('attempts', q.id);
+        // 复习模式仅重置本轮自测状态，普通模式清除本轮 attempt，均不删除 mastery 历史
+        if (!isReviewMode()) App.Store.del('attempts', q.id);
         _sessionAnswered.delete(q.id);
         S.locked = false;
         S.sel = [];
@@ -687,6 +891,7 @@
       card.appendChild(renderExpAndNotes(q));
 
       wrap.appendChild(card);
+      updateReviewBar();
       paintState();
       renderVerdict();
       if (App.AI) App.AI.restore(q);
@@ -722,12 +927,13 @@
         const inputs = Array.from(document.querySelectorAll('.fill-grid input'));
         S.sel = inputs.map(function (i) { return i.value.trim(); });
         S.locked = true;
-        _sessionAnswered.add(q.id);
+        _sessionAnswered.set(q.id, 'done');
         App.Store.put('attempts', { id: q.id, sel: S.sel.slice(), ok: null, locked: true, updatedAt: Date.now() });
         inputs.forEach(function (i) { i.disabled = true; });
         syncToolbar();
         renderVerdict();
         revealVerdict();
+        updateReviewBar();
         App.CardUI.updateSingle(S.idx);
         updateHStat();
         return;
@@ -735,14 +941,15 @@
 
       const eff = App.effAnswer(q);
       S.locked = true;
-      _sessionAnswered.add(q.id);
 
       if (!eff) {
+        _sessionAnswered.set(q.id, 'done');
         App.Store.put('attempts', { id: q.id, sel: S.sel.slice(), ok: null, locked: true, updatedAt: Date.now() });
         paintState();
         renderVerdict();
         syncToolbar();
         revealVerdict();
+        updateReviewBar();
         App.CardUI.updateSingle(S.idx);
         updateHStat();
         if (fromSingleTap) App.SRS.showUndoBar('已记录作答 · 误点了？');
@@ -752,15 +959,19 @@
       const a = eff.slice().sort().join(',');
       const s = S.sel.slice().sort().join(',');
       const ok = a === s;
+      _sessionAnswered.set(q.id, ok ? 'ok' : 'bad');
       if (!ok && App.haptic) App.haptic('wrong');
 
       App.Store.put('attempts', { id: q.id, sel: S.sel.slice(), ok: ok, locked: true, updatedAt: Date.now() });
       const srsRes = App.SRS.recordResult(q.id, ok);
 
       paintState();
+      refreshMetaMastery(q);
       renderVerdict(srsRes);
       syncToolbar();
       revealVerdict();
+      updateReviewBar();
+      renderTree();
       App.CardUI.updateSingle(S.idx);
       updateHStat();
 
@@ -785,6 +996,7 @@
       _sessionAnswered.delete(id);
       App.toast('已撤回本次作答（未留下错题记录）');
       const S = App.Pool.state;
+      renderTree();
       if (S.cur && S.cur.id === id) {
         this.render();
         App.CardUI.updateSingle(S.idx);

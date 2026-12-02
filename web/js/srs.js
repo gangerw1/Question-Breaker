@@ -14,9 +14,36 @@
     return d.getTime();
   }
 
+  /** 计算以每日 04:00 为界的逾期天数（0 = 今日到期，>=1 = 逾期 N 天，-1 = 尚未到期） */
+  function getOverdueDays(nextReviewAt, now) {
+    const t = now || Date.now();
+    if (!nextReviewAt || nextReviewAt > t) return -1;
+    const todayMark = new Date(t);
+    todayMark.setHours(4, 0, 0, 0);
+    if (t < todayMark.getTime()) todayMark.setTime(todayMark.getTime() - DAY_MS);
+    const diff = todayMark.getTime() - nextReviewAt;
+    if (diff <= 0) return 0;
+    return Math.ceil(diff / DAY_MS);
+  }
+
+  /** 格式化最近答错时间 */
+  function formatLastWrong(ts, now) {
+    if (!ts) return '';
+    const t = now || Date.now();
+    const today = new Date(t); today.setHours(0, 0, 0, 0);
+    const target = new Date(ts); target.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((today.getTime() - target.getTime()) / DAY_MS);
+    if (diffDays <= 0) return '今天错';
+    if (diffDays === 1) return '昨天错';
+    if (diffDays <= 7) return diffDays + '天前错';
+    return (target.getMonth() + 1) + '月' + target.getDate() + '日错';
+  }
+
   const SRS = {
     DAYS: EBBINGHAUS_DAYS,
     nextReviewTimestamp: nextReviewTimestamp,
+    getOverdueDays: getOverdueDays,
+    formatLastWrong: formatLastWrong,
 
     /** 根据一次判分结果更新长期掌握档案（绝不因重做而丢历史错次） */
     recordResult: function (qId, isCorrect) {
@@ -105,7 +132,7 @@
       return m;
     },
 
-    /** 返回今日到期的复习队列（按到期越久 + 累计错次越多优先） */
+    /** 返回今日到期的复习队列（智能优先：逾期更久 → 未斩优先 → 记忆阶段低 → 错次多 → 原题序） */
     getDueIds: function () {
       const now = Date.now();
       const list = [];
@@ -117,11 +144,39 @@
           list.push(m);
         }
       });
+      const orderMap = App.Pool.orderMap || {};
       list.sort(function (a, b) {
-        if (a.nextReviewAt !== b.nextReviewAt) return a.nextReviewAt - b.nextReviewAt;
-        return (b.wrongCount || 0) - (a.wrongCount || 0);
+        const oa = getOverdueDays(a.nextReviewAt, now);
+        const ob = getOverdueDays(b.nextReviewAt, now);
+        if (ob !== oa) return ob - oa;
+        const wa = a.inWrongBook ? 1 : 0;
+        const wb = b.inWrongBook ? 1 : 0;
+        if (wb !== wa) return wb - wa;
+        const sa = a.srsStage || 0;
+        const sb = b.srsStage || 0;
+        if (sa !== sb) return sa - sb;
+        if ((b.wrongCount || 0) !== (a.wrongCount || 0)) return (b.wrongCount || 0) - (a.wrongCount || 0);
+        return (orderMap[a.id] || 0) - (orderMap[b.id] || 0);
       });
       return list.map(function (m) { return m.id; });
+    },
+
+    /** 统计今日待复习构成（总数 / 已逾期 / 未斩错题 / 已斩巩固） */
+    getDueStats: function (now) {
+      const t = now || Date.now();
+      const mastery = App.Store.mem.mastery;
+      let total = 0, overdue = 0, inWrong = 0, consolidate = 0;
+      Object.keys(mastery).forEach(function (id) {
+        const m = mastery[id];
+        if (!m || !App.Pool.byId[id]) return;
+        if (m.nextReviewAt && m.nextReviewAt <= t && (m.inWrongBook || m.wrongCount > 0)) {
+          total++;
+          if (getOverdueDays(m.nextReviewAt, t) > 0) overdue++;
+          if (m.inWrongBook) inWrong++;
+          else consolidate++;
+        }
+      });
+      return { total: total, overdue: overdue, inWrong: inWrong, consolidate: consolidate };
     },
 
     /** 下一次最近的到期时间戳（用于今日已清空时展示预告） */

@@ -150,7 +150,56 @@ main::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
   .card.anim-next,.card.anim-prev,.card.anim-fade{animation:none}
 }
 .qmeta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:13px;font-size:12px}
+.qmeta-srs{display:contents}
 .tag{padding:2px 8px;border-radius:6px;background:var(--pri-soft);color:var(--pri);font-weight:600}
+
+/* 艾宾浩斯 / 错题库复习控制条 */
+.review-bar{
+  margin-bottom:12px;padding:10px 13px;border-radius:12px;
+  background:var(--panel);border:1px solid var(--line);
+  display:flex;flex-direction:column;gap:8px;
+}
+.rb-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rb-info{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.rb-title{font-size:13px;font-weight:700;color:var(--text)}
+.rb-prog{
+  font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;
+  background:var(--pri-soft);color:var(--pri);font-variant-numeric:tabular-nums;
+}
+.rb-prog.fin{background:var(--okbg);color:var(--ok)}
+.rb-overdue{
+  font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:999px;
+  background:var(--badbg);color:var(--bad);font-variant-numeric:tabular-nums;
+}
+.rb-ctrls{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}
+.rb-sort{
+  height:28px;padding:0 8px;border-radius:8px;font-size:12px;font-weight:500;
+  color:var(--text);background:var(--bg);border:1px solid var(--line);
+  outline:none;cursor:pointer;
+}
+.rb-sort:focus{border-color:var(--pri)}
+.rb-refresh{
+  height:28px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;
+  color:var(--muted);background:var(--bg);border:1px solid var(--line);
+  transition:.12s;white-space:nowrap;
+}
+.rb-refresh:hover{border-color:var(--pri);color:var(--pri)}
+.rb-refresh.hi{background:var(--pri);border-color:var(--pri);color:#fff}
+.rb-refresh.hi:hover{opacity:.9;color:#fff}
+.rb-subjs{
+  display:flex;align-items:center;gap:6px;overflow-x:auto;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:1px;
+}
+.rb-subjs::-webkit-scrollbar{display:none}
+.rb-chip{
+  flex:none;white-space:nowrap;padding:3px 10px;border-radius:999px;
+  font-size:12px;font-weight:500;color:var(--muted);
+  background:var(--bg);border:1px solid var(--line);transition:.12s;
+}
+.rb-chip .n{font-size:11px;opacity:.75;margin-left:2px;font-variant-numeric:tabular-nums}
+.rb-chip:hover{border-color:var(--pri);color:var(--pri)}
+.rb-chip.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+.rb-chip.on .n{opacity:.9}
 .tag.multi{background:rgba(232,163,61,.16);color:#a8641a}
 [data-theme=dark] .tag.multi{background:#3a2a12;color:#e0a33e}
 .tag.grp{background:var(--pri-soft);color:var(--pri);font-weight:600}

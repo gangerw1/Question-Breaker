@@ -1,6 +1,22 @@
 (function (App) {
   'use strict';
 
+  const REVIEW_SORTS = {
+    due: [
+      { id: 'urgent', label: '智能优先' },
+      { id: 'chapter', label: '按章节归类' },
+      { id: 'wrongCount', label: '错次最多' },
+    ],
+    wrong: [
+      { id: 'wrongCount', label: '高频错题' },
+      { id: 'recent', label: '最近答错' },
+      { id: 'dueSoon', label: '即将复习' },
+      { id: 'chapter', label: '按章节归类' },
+    ],
+  };
+
+  const SUBJ_ORDER = ['生理', '生化', '生理+生化', '病理', '内科', '内科含诊断', '外科', '综合'];
+
   const S = {
     pool: [],
     idx: 0,
@@ -11,16 +27,20 @@
     locked: false,
     mode: 'normal', // normal | due | wrong | graduated | fav | search
     recite: false,  // 背题模式（直接显示答案与解析）
+    reviewSubj: 'all', // due / wrong 模式下的科目筛选
   };
 
   const Pool = {
     state: S,
+    REVIEW_SORTS: REVIEW_SORTS,
     byId: {},
     byPaper: {},
     byCatSubj: {},
     paperMeta: {},
     paperKeys: [], // 严格按 TREE 顺序排列的 ['paper:...']
     caseGroupMap: {}, // q.id -> { pos, total }
+    caseKeyMap: {},   // q.id -> ck（仅多题病例组）
+    orderMap: {},     // q.id -> 按 TREE 与卷内顺序的稳定序号
 
     initIndex: function () {
       this.byId = {};
@@ -29,6 +49,8 @@
       this.paperMeta = {};
       this.paperKeys = [];
       this.caseGroupMap = {};
+      this.caseKeyMap = {};
+      this.orderMap = {};
 
       const caseBuckets = {};
       DATA.forEach(function (q) {
@@ -44,10 +66,12 @@
         if (ids.length > 1) {
           for (let i = 0; i < ids.length; i++) {
             Pool.caseGroupMap[ids[i]] = { pos: i + 1, total: ids.length };
+            Pool.caseKeyMap[ids[i]] = ck;
           }
         }
       });
 
+      let orderSeq = 0;
       Object.keys(TREE).forEach(function (cat) {
         const papers = TREE[cat];
         Object.keys(papers).forEach(function (name) {
@@ -57,9 +81,73 @@
           const csKey = cat + '|' + info.subject;
           const bucket = Pool.byCatSubj[csKey] = Pool.byCatSubj[csKey] || [];
           const qs = Pool.byPaper[name] || [];
-          for (let i = 0; i < qs.length; i++) bucket.push(qs[i]);
+          for (let i = 0; i < qs.length; i++) {
+            bucket.push(qs[i]);
+            if (Pool.orderMap[qs[i].id] === undefined) Pool.orderMap[qs[i].id] = orderSeq++;
+          }
         });
       });
+      DATA.forEach(function (q) {
+        if (Pool.orderMap[q.id] === undefined) Pool.orderMap[q.id] = orderSeq++;
+      });
+    },
+
+    getReviewSort: function (mode) {
+      const opts = REVIEW_SORTS[mode];
+      if (!opts || !opts.length) return '';
+      const def = opts[0].id;
+      const saved = App.Store ? App.Store.treeOpenOf('rsort:' + mode, def) : def;
+      for (let i = 0; i < opts.length; i++) {
+        if (opts[i].id === saved) return saved;
+      }
+      return def;
+    },
+
+    setReviewSort: function (mode, sortId) {
+      const opts = REVIEW_SORTS[mode];
+      if (!opts || !opts.length) return;
+      const valid = opts.some(function (o) { return o.id === sortId; }) ? sortId : opts[0].id;
+      if (App.Store) App.Store.setTreeOpen('rsort:' + mode, valid);
+    },
+
+    /** 收集 due / wrong 模式下的原始 mastery 记录 */
+    getReviewRows: function (mode) {
+      const mastery = App.Store.mem.mastery;
+      const now = Date.now();
+      const rows = [];
+      Object.keys(mastery).forEach(function (id) {
+        const m = mastery[id];
+        if (!m || !Pool.byId[id]) return;
+        if (mode === 'due') {
+          if (m.nextReviewAt && m.nextReviewAt <= now && (m.inWrongBook || m.wrongCount > 0)) rows.push(m);
+        } else if (mode === 'wrong') {
+          if (m.inWrongBook) rows.push(m);
+        }
+      });
+      return rows;
+    },
+
+    /** 统计当前复习模式下各科目题数 */
+    reviewSubjects: function (mode) {
+      const rows = this.getReviewRows(mode);
+      const cntMap = {};
+      for (let i = 0; i < rows.length; i++) {
+        const q = Pool.byId[rows[i].id];
+        const sj = (q && q.subject) || '其他';
+        cntMap[sj] = (cntMap[sj] || 0) + 1;
+      }
+      const list = Object.keys(cntMap).map(function (sj) {
+        return { subj: sj, count: cntMap[sj] };
+      });
+      list.sort(function (a, b) {
+        const ia = SUBJ_ORDER.indexOf(a.subj);
+        const ib = SUBJ_ORDER.indexOf(b.subj);
+        if (ia >= 0 && ib >= 0) return ia - ib;
+        if (ia >= 0) return -1;
+        if (ib >= 0) return 1;
+        return b.count - a.count;
+      });
+      return { total: rows.length, list: list };
     },
 
     caseGroupInfo: function (q) {
@@ -92,24 +180,105 @@
       return DATA.length;
     },
 
+    /** 对比两条复习记录的优先级（返回 <0 表示 a 排在 b 前） */
+    _compareReview: function (a, b, mode, sortKey, now) {
+      const ordA = Pool.orderMap[a.id] || 0;
+      const ordB = Pool.orderMap[b.id] || 0;
+      if (sortKey === 'chapter') return ordA - ordB;
+
+      if (mode === 'due') {
+        if (sortKey === 'wrongCount') {
+          if ((b.wrongCount || 0) !== (a.wrongCount || 0)) return (b.wrongCount || 0) - (a.wrongCount || 0);
+          const wa = a.inWrongBook ? 1 : 0, wb = b.inWrongBook ? 1 : 0;
+          if (wb !== wa) return wb - wa;
+          if ((a.srsStage || 0) !== (b.srsStage || 0)) return (a.srsStage || 0) - (b.srsStage || 0);
+          return ordA - ordB;
+        }
+        // 默认 urgent：逾期更久 → 未斩优先 → 记忆阶段低 → 错次多 → 章节序
+        const oa = App.SRS ? App.SRS.getOverdueDays(a.nextReviewAt, now) : 0;
+        const ob = App.SRS ? App.SRS.getOverdueDays(b.nextReviewAt, now) : 0;
+        if (ob !== oa) return ob - oa;
+        const wa = a.inWrongBook ? 1 : 0, wb = b.inWrongBook ? 1 : 0;
+        if (wb !== wa) return wb - wa;
+        if ((a.srsStage || 0) !== (b.srsStage || 0)) return (a.srsStage || 0) - (b.srsStage || 0);
+        if ((b.wrongCount || 0) !== (a.wrongCount || 0)) return (b.wrongCount || 0) - (a.wrongCount || 0);
+        return ordA - ordB;
+      }
+
+      // wrong 模式
+      if (sortKey === 'recent') {
+        if ((b.lastWrongAt || 0) !== (a.lastWrongAt || 0)) return (b.lastWrongAt || 0) - (a.lastWrongAt || 0);
+        if ((b.wrongCount || 0) !== (a.wrongCount || 0)) return (b.wrongCount || 0) - (a.wrongCount || 0);
+        return ordA - ordB;
+      }
+      if (sortKey === 'dueSoon') {
+        const ta = a.nextReviewAt || Number.MAX_SAFE_INTEGER;
+        const tb = b.nextReviewAt || Number.MAX_SAFE_INTEGER;
+        if (ta !== tb) return ta - tb;
+        if ((b.wrongCount || 0) !== (a.wrongCount || 0)) return (b.wrongCount || 0) - (a.wrongCount || 0);
+        return ordA - ordB;
+      }
+      // 默认 wrongCount：错次多 → 连对少（离斩题最远） → 最近答错 → 章节序
+      if ((b.wrongCount || 0) !== (a.wrongCount || 0)) return (b.wrongCount || 0) - (a.wrongCount || 0);
+      if ((a.correctStreak || 0) !== (b.correctStreak || 0)) return (a.correctStreak || 0) - (b.correctStreak || 0);
+      if ((b.lastWrongAt || 0) !== (a.lastWrongAt || 0)) return (b.lastWrongAt || 0) - (a.lastWrongAt || 0);
+      return ordA - ordB;
+    },
+
+    /** 排序复习队列，并将同一病例题组内的错题自动聚拢且保持原题序 */
+    _sortReviewRows: function (rows, mode, sortKey) {
+      if (rows.length <= 1) return rows.slice();
+      const now = Date.now();
+      const groupMap = {};
+      const groups = [];
+      for (let i = 0; i < rows.length; i++) {
+        const m = rows[i];
+        const gk = Pool.caseKeyMap[m.id] || ('__s__' + m.id);
+        let g = groupMap[gk];
+        if (!g) {
+          g = { items: [], best: m };
+          groupMap[gk] = g;
+          groups.push(g);
+        }
+        g.items.push(m);
+        if (Pool._compareReview(m, g.best, mode, sortKey, now) < 0) g.best = m;
+      }
+      groups.forEach(function (g) {
+        if (g.items.length > 1) {
+          g.items.sort(function (a, b) {
+            return (Pool.orderMap[a.id] || 0) - (Pool.orderMap[b.id] || 0);
+          });
+        }
+      });
+      groups.sort(function (ga, gb) {
+        return Pool._compareReview(ga.best, gb.best, mode, sortKey, now);
+      });
+      const out = [];
+      for (let i = 0; i < groups.length; i++) {
+        const items = groups[i].items;
+        for (let j = 0; j < items.length; j++) out.push(items[j]);
+      }
+      return out;
+    },
+
     build: function (resetIdx) {
       const Store = App.Store;
       let p = [];
 
-      if (S.mode === 'due') {
-        const ids = App.SRS.getDueIds();
-        p = ids.map(function (id) { return Pool.byId[id]; }).filter(Boolean);
-      } else if (S.mode === 'wrong') {
-        const rows = [];
-        Object.keys(Store.mem.mastery).forEach(function (id) {
-          const m = Store.mem.mastery[id];
-          if (m && m.inWrongBook && Pool.byId[id]) rows.push(m);
-        });
-        rows.sort(function (a, b) {
-          if ((b.wrongCount || 0) !== (a.wrongCount || 0)) return (b.wrongCount || 0) - (a.wrongCount || 0);
-          return (b.lastWrongAt || 0) - (a.lastWrongAt || 0);
-        });
-        p = rows.map(function (m) { return Pool.byId[m.id]; });
+      if (S.mode === 'due' || S.mode === 'wrong') {
+        const allRows = Pool.getReviewRows(S.mode);
+        let rows = allRows;
+        if (S.reviewSubj && S.reviewSubj !== 'all') {
+          const filtered = allRows.filter(function (m) {
+            const q = Pool.byId[m.id];
+            return q && (q.subject || '其他') === S.reviewSubj;
+          });
+          if (filtered.length) rows = filtered;
+          else S.reviewSubj = 'all';
+        }
+        const sortKey = Pool.getReviewSort(S.mode);
+        const sorted = Pool._sortReviewRows(rows, S.mode, sortKey);
+        p = sorted.map(function (m) { return Pool.byId[m.id]; }).filter(Boolean);
       } else if (S.mode === 'graduated') {
         const rows = [];
         Object.keys(Store.mem.mastery).forEach(function (id) {

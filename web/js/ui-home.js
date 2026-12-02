@@ -86,16 +86,22 @@
     }
 
     // 艾宾浩斯今日待复习卡片
-    const dueIds = App.SRS.getDueIds();
+    const dueStats = App.SRS.getDueStats ? App.SRS.getDueStats() : { total: App.SRS.getDueIds().length, overdue: 0, inWrong: 0, consolidate: 0 };
     const dueCard = document.getElementById('dueBtn');
     const dueSub = document.getElementById('dueSub');
     const dueCnt = document.getElementById('dueCount');
     if (dueCard && dueSub && dueCnt) {
-      dueCard.classList.toggle('has-due', dueIds.length > 0);
-      dueCnt.textContent = String(dueIds.length);
-      if (dueIds.length > 0) {
-        dueSub.textContent = '按 1/2/4/7/15 天遗忘曲线到期，连续答对 ' +
-          ((App.Store.mem.prefs && App.Store.mem.prefs.graduateStreak) || 2) + ' 次自动移出';
+      dueCard.classList.toggle('has-due', dueStats.total > 0);
+      dueCnt.textContent = String(dueStats.total);
+      if (dueStats.total > 0) {
+        const parts = [];
+        if (dueStats.overdue > 0) parts.push('含 ' + dueStats.overdue + ' 题已逾期');
+        if (dueStats.inWrong > 0) parts.push('未斩 ' + dueStats.inWrong + ' 题');
+        if (dueStats.consolidate > 0) parts.push('巩固 ' + dueStats.consolidate + ' 题');
+        if (!dueStats.overdue) {
+          parts.push('连对 ' + ((App.Store.mem.prefs && App.Store.mem.prefs.graduateStreak) || 2) + ' 次移出');
+        }
+        dueSub.textContent = parts.join(' · ');
       } else {
         const up = App.SRS.getNextUpcoming();
         dueSub.textContent = up.ts

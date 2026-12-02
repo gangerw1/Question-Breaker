@@ -105,6 +105,7 @@
     App.QuizUI.clearSession();
     S.mode = mode;
     S.filterKey = 'all';
+    S.reviewSubj = 'all';
     App.Pool.build(true);
     App.CardUI.invalidate();
     App.QuizUI.renderTree();

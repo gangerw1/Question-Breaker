@@ -21,6 +21,7 @@
 
   /* 开放式页面布局：题目直接铺在冷灰底上，选项保持白底圆角卡片 */
   .wrap{padding:14px 14px calc(92px + env(safe-area-inset-bottom))}
+  .review-bar{padding:9px 11px;margin-bottom:11px;border-radius:12px}
   .card{background:transparent;border:0;box-shadow:none;border-radius:0;padding:0}
   .qmeta{gap:6px;margin-bottom:12px;font-size:11.5px}
   .opts{gap:10px}
@@ -66,7 +67,7 @@
   .modal-sheet{width:100%;max-height:84vh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 }
 
-/* < 1120px（含手机与平板竖屏）：答题卡改为底部上滑抽屉 + 6 列圆角方格 */
+/* < 1120px（含手机与平板）：答题卡改为底部上滑抽屉 + 自适应圆角方格 */
 @media(max-width:1119px){
   #cardPanel{
     top:auto;left:0;right:0;bottom:0;width:100%;max-height:76vh;
@@ -82,8 +83,21 @@
     display:block;width:36px;height:4px;border-radius:2px;
     background:var(--line);margin:9px auto 2px;flex:none;
   }
-  .cp-grid{grid-template-columns:repeat(6,1fr);gap:8px;padding:0 14px 16px}
-  .cp-item{border-radius:10px;font-size:13px}
+  .cp-grid{grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:8px;padding:0 14px 16px}
+  .cp-item{border-radius:10px;font-size:13px;font-variant-numeric:tabular-nums}
+}
+
+/* 平板底部抽屉（600px ~ 1119px）：居中限宽 + 每行 10 题，避免方格过大与按钮过长 */
+@media(min-width:600px) and (max-width:1119px){
+  #cardPanel{
+    max-width:580px;margin:0 auto;
+    border-left:1px solid var(--line);border-right:1px solid var(--line);
+  }
+  .cp-head{padding-left:18px;padding-right:18px}
+  .cp-summary,.cp-legend{padding-left:18px;padding-right:18px}
+  .cp-filters{padding-left:18px;padding-right:18px;gap:6px}
+  .cp-grid{grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;padding:0 18px 18px}
+  .cp-actions{padding-left:18px;padding-right:18px;gap:10px}
 }
 
 /* 中等平板竖屏（821px ~ 1119px） */

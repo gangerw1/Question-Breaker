@@ -9,11 +9,16 @@
     return window.innerWidth >= 1120 || !!(p && p.classList.contains('open'));
   }
 
+  function isReviewSession() {
+    return !!(App.QuizUI && App.QuizUI.isReviewMode && App.QuizUI.isReviewMode());
+  }
+
   function scopeTitle() {
     const S = App.Pool.state;
+    const subjSuffix = (isReviewSession() && S.reviewSubj && S.reviewSubj !== 'all') ? (' · ' + S.reviewSubj) : '';
     if (S.filterKey.startsWith('paper:')) return App.shorten(S.filterKey.slice(6));
-    if (S.mode === 'due') return '今日待复习';
-    if (S.mode === 'wrong') return '错题本';
+    if (S.mode === 'due') return '今日待复习' + subjSuffix;
+    if (S.mode === 'wrong') return '错题本' + subjSuffix;
     if (S.mode === 'graduated') return '已斩错题';
     if (S.mode === 'fav') return '收藏夹';
     if (S.mode === 'search') return '搜索结果';
@@ -23,22 +28,34 @@
   }
 
   function applyDotClass(btn, q, idx, isCur) {
-    const att = App.Store.mem.attempts[q.id];
+    const reviewMode = isReviewSession();
     const mas = App.Store.mem.mastery[q.id];
     const fav = !!App.Store.mem.fav[q.id];
 
     btn.classList.remove('ok', 'bad', 'done', 'cur', 'hide');
     let state = 'todo';
-    if (att && att.locked) {
-      if (att.ok === true) { btn.classList.add('ok'); state = 'ok'; }
-      else if (att.ok === false) { btn.classList.add('bad'); state = 'bad'; }
-      else { btn.classList.add('done'); state = 'done'; }
+    if (reviewMode) {
+      const sr = App.QuizUI.sessionResult(q.id);
+      if (sr === 'ok') { btn.classList.add('ok'); state = 'ok'; }
+      else if (sr === 'bad') { btn.classList.add('bad'); state = 'bad'; }
+      else if (sr === 'done') { btn.classList.add('done'); state = 'done'; }
+    } else {
+      const att = App.Store.mem.attempts[q.id];
+      if (att && att.locked) {
+        if (att.ok === true) { btn.classList.add('ok'); state = 'ok'; }
+        else if (att.ok === false) { btn.classList.add('bad'); state = 'bad'; }
+        else { btn.classList.add('done'); state = 'done'; }
+      }
     }
     if (isCur) btn.classList.add('cur');
 
-    if (_filter === 'wrong' && !(state === 'bad' || (mas && mas.inWrongBook))) btn.classList.add('hide');
-    else if (_filter === 'todo' && state !== 'todo') btn.classList.add('hide');
-    else if (_filter === 'fav' && !fav) btn.classList.add('hide');
+    if (_filter === 'wrong') {
+      if (reviewMode ? state !== 'bad' : !(state === 'bad' || (mas && mas.inWrongBook))) btn.classList.add('hide');
+    } else if (_filter === 'todo' && state !== 'todo') {
+      btn.classList.add('hide');
+    } else if (_filter === 'fav' && !fav) {
+      btn.classList.add('hide');
+    }
   }
 
   function renderSummaryAndActions() {
@@ -47,6 +64,10 @@
     const btnAll = document.getElementById('cpRedoAll');
     const btnWrong = document.getElementById('cpRedoWrong');
     const batchRow = document.getElementById('cpBatchRow');
+    const reviewMode = isReviewSession();
+
+    if (btnAll) btnAll.textContent = reviewMode ? '重置本轮' : '重做全部';
+    if (btnWrong) btnWrong.textContent = reviewMode ? '重测本轮错题' : '重做错题';
 
     if (!S.pool.length) {
       sum.textContent = '';
@@ -57,20 +78,31 @@
     }
 
     let done = 0, judged = 0, ok = 0, wrong = 0;
-    const attempts = App.Store.mem.attempts;
-    for (let i = 0; i < S.pool.length; i++) {
-      const r = attempts[S.pool[i].id];
-      if (r && r.locked) {
-        done++;
-        if (r.ok === true) { judged++; ok++; }
-        else if (r.ok === false) { judged++; wrong++; }
+    if (reviewMode) {
+      for (let i = 0; i < S.pool.length; i++) {
+        const sr = App.QuizUI.sessionResult(S.pool[i].id);
+        if (sr) {
+          done++;
+          if (sr === 'ok') { judged++; ok++; }
+          else if (sr === 'bad') { judged++; wrong++; }
+        }
+      }
+    } else {
+      const attempts = App.Store.mem.attempts;
+      for (let i = 0; i < S.pool.length; i++) {
+        const r = attempts[S.pool[i].id];
+        if (r && r.locked) {
+          done++;
+          if (r.ok === true) { judged++; ok++; }
+          else if (r.ok === false) { judged++; wrong++; }
+        }
       }
     }
     const rate = judged ? Math.round(ok / judged * 100) : 0;
     const title = scopeTitle();
     sum.innerHTML =
       '<div class="cp-paper" title="' + App.esc(title) + '">' + App.esc(title) + '</div>' +
-      '<b>' + S.pool.length + '</b> 题　已做 <b>' + done + '</b>　正确率 <span class="rate">' + (judged ? rate + '%' : '—') + '</span>';
+      '<b>' + S.pool.length + '</b> 题　' + (reviewMode ? '本轮已测' : '已做') + ' <b>' + done + '</b>　正确率 <span class="rate">' + (judged ? rate + '%' : '—') + '</span>';
 
     if (btnAll) btnAll.disabled = done === 0;
     if (btnWrong) btnWrong.disabled = wrong === 0;
@@ -105,12 +137,26 @@
         grid.innerHTML = '';
         const frag = document.createDocumentFragment();
         const items = [];
+        const reviewMode = isReviewSession();
+        const now = Date.now();
         S.pool.forEach(function (q, i) {
           const b = document.createElement('button');
           b.className = 'cp-item';
           const num = isPaper ? (q.seq || (i + 1)) : (i + 1);
           b.textContent = num;
-          b.title = isPaper ? ('第 ' + num + ' 题' + (q.source ? ' · ' + q.source : '')) : (App.shorten(q.paper) + ' 第 ' + (q.seq || q.no) + ' 题');
+          let tip = isPaper
+            ? ('第 ' + num + ' 题' + (q.source ? ' · ' + q.source : ''))
+            : (App.shorten(q.paper) + ' 第 ' + (q.seq || q.no) + ' 题');
+          if (reviewMode) {
+            const m = App.Store.mem.mastery[q.id];
+            if (m && m.wrongCount) tip += ' · 错' + m.wrongCount + '次';
+            if (m && App.SRS) {
+              const od = App.SRS.getOverdueDays(m.nextReviewAt, now);
+              if (od > 0) tip += ' · 逾期' + od + '天';
+              else if (od === 0) tip += ' · 今日到期';
+            }
+          }
+          b.title = tip;
           b.onclick = function () { App.QuizUI.gotoIdx(i); };
           applyDotClass(b, q, i, i === S.idx);
           frag.appendChild(b);
@@ -173,10 +219,28 @@
       this.render(true);
     },
 
-    /** 安全重做本章：仅清除本轮 attempts，绝不破坏 mastery 错题档案与艾宾浩斯排期 */
+    /** 安全重做本章：普通模式仅清除本轮 attempts；复习模式仅重置本轮自测会话状态，绝不破坏 mastery */
     redoChapter: function (onlyWrong) {
       const S = App.Pool.state;
       if (!S.pool.length) return;
+
+      if (isReviewSession()) {
+        const targets = S.pool.filter(function (q) {
+          const sr = App.QuizUI.sessionResult(q.id);
+          return sr && (!onlyWrong || sr === 'bad');
+        });
+        if (!targets.length) return;
+        const firstIdx = S.pool.indexOf(targets[0]);
+        App.QuizUI.resetSessionFor(targets.map(function (q) { return q.id; }));
+        S.idx = firstIdx >= 0 ? firstIdx : 0;
+        S.locked = false;
+        S.sel = [];
+        App.QuizUI.render();
+        CardUI.render(true);
+        App.toast('已重置本轮 ' + targets.length + ' 题自测状态');
+        return;
+      }
+
       const attempts = App.Store.mem.attempts;
       const targets = S.pool.filter(function (q) {
         const r = attempts[q.id];
