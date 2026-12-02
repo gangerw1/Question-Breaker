@@ -43,7 +43,43 @@ def find_jdk_bin():
     for d in candidates:
         if os.path.isfile(os.path.join(d, 'javac.exe')) or os.path.isfile(os.path.join(d, 'javac')):
             return d
-    raise SystemExit('找不到 JDK (javac)，请安装 JDK 或设置 JAVA_HOME')
+    return None
+
+
+def find_jre_bin():
+    if shutil.which('java'):
+        return os.path.dirname(shutil.which('java'))
+    candidates = []
+    jh = os.environ.get('JAVA_HOME')
+    if jh:
+        candidates.append(os.path.join(jh, 'bin'))
+    for pat in (
+        r'C:\Program Files\Java\latest\*\bin',
+        r'C:\Program Files\Java\*\bin',
+        r'C:\Program Files\Microsoft\jdk*\bin',
+        r'C:\Program Files\Eclipse Adoptium\*\bin',
+    ):
+        candidates.extend(sorted(glob.glob(pat), reverse=True))
+    for d in candidates:
+        if os.path.isfile(os.path.join(d, 'java.exe')) or os.path.isfile(os.path.join(d, 'java')):
+            return d
+    return None
+
+
+def find_donor_apk():
+    candidates = [os.path.join(ROOT, '天天师兄题库.apk')]
+    candidates.extend(sorted(glob.glob(os.path.join(ROOT, 'dist', '*.apk')), reverse=True))
+    for p in candidates:
+        if not os.path.isfile(p):
+            continue
+        try:
+            with zipfile.ZipFile(p, 'r') as z:
+                names = set(z.namelist())
+                if 'classes.dex' in names and 'resources.arsc' in names:
+                    return p
+        except Exception:
+            continue
+    return None
 
 
 def run(cmd, env=None, capture=False):
@@ -80,9 +116,15 @@ def main():
 
     sdk = find_sdk()
     jdk_bin = find_jdk_bin()
+    if jdk_bin:
+        runtime_bin = jdk_bin
+    else:
+        runtime_bin = find_jre_bin()
+        if not runtime_bin:
+            raise SystemExit('找不到 JDK (javac) 或 JRE (java)，请安装 JDK 或设置 JAVA_HOME')
     env = os.environ.copy()
-    env['PATH'] = jdk_bin + os.pathsep + env.get('PATH', '')
-    env['JAVA_HOME'] = os.path.dirname(jdk_bin)
+    env['PATH'] = runtime_bin + os.pathsep + env.get('PATH', '')
+    env['JAVA_HOME'] = os.path.dirname(runtime_bin)
 
     bt = os.path.join(sdk, 'build-tools', '34.0.0')
     platform_jar = os.path.join(sdk, 'platforms', 'android-34', 'android.jar')
@@ -90,10 +132,13 @@ def main():
     d8 = os.path.join(bt, 'd8.bat')
     zipalign = os.path.join(bt, 'zipalign.exe')
     apksigner = os.path.join(bt, 'apksigner.bat')
-    javac = os.path.join(jdk_bin, 'javac.exe')
-    keytool = os.path.join(jdk_bin, 'keytool.exe')
+    javac = os.path.join(jdk_bin, 'javac.exe') if jdk_bin else ''
+    keytool = os.path.join(jdk_bin, 'keytool.exe') if jdk_bin else ''
 
-    for req in (aapt2, platform_jar, d8, zipalign, apksigner, javac):
+    reqs = [aapt2, platform_jar, d8, zipalign, apksigner]
+    if jdk_bin:
+        reqs.append(javac)
+    for req in reqs:
         if not os.path.isfile(req):
             raise SystemExit(f'缺少构建工具: {req}')
 
@@ -135,30 +180,44 @@ def main():
         os.path.join(work, 'res.zip'),
     ], env)
 
-    print('==> 4/8 编译 Java')
-    java_srcs = []
-    for dp, _, fns in os.walk(os.path.join(work, 'app', 'java')):
-        for fn in sorted(fns):
-            if fn.endswith('.java'):
-                java_srcs.append(os.path.join(dp, fn))
-    java_srcs.append(os.path.join(work, 'gen', 'com', 'ttsx', 'quiz', 'R.java'))
-    run([
-        javac, '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-nowarn',
-        '-bootclasspath', platform_jar, '-classpath', platform_jar,
-        '-d', os.path.join(work, 'classes'),
-    ] + java_srcs, env)
-
-    print('==> 5/8 转 dex')
-    classes = []
-    for dp, _, fns in os.walk(os.path.join(work, 'classes')):
-        for fn in fns:
-            if fn.endswith('.class'):
-                classes.append(os.path.join(dp, fn))
-    run(['cmd', '/c', d8, '--lib', platform_jar, '--min-api', '21', '--output', os.path.join(work, 'dex')] + classes, env)
-
-    print('==> 6/8 打包 dex 与对齐')
     base_apk = os.path.join(work, 'base.apk')
     dex_file = os.path.join(work, 'dex', 'classes.dex')
+
+    if jdk_bin:
+        print('==> 4/8 编译 Java')
+        java_srcs = []
+        for dp, _, fns in os.walk(os.path.join(work, 'app', 'java')):
+            for fn in sorted(fns):
+                if fn.endswith('.java'):
+                    java_srcs.append(os.path.join(dp, fn))
+        java_srcs.append(os.path.join(work, 'gen', 'com', 'ttsx', 'quiz', 'R.java'))
+        run([
+            javac, '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-nowarn',
+            '-bootclasspath', platform_jar, '-classpath', platform_jar,
+            '-d', os.path.join(work, 'classes'),
+        ] + java_srcs, env)
+
+        print('==> 5/8 转 dex')
+        classes = []
+        for dp, _, fns in os.walk(os.path.join(work, 'classes')):
+            for fn in fns:
+                if fn.endswith('.class'):
+                    classes.append(os.path.join(dp, fn))
+        run(['cmd', '/c', d8, '--lib', platform_jar, '--min-api', '21', '--output', os.path.join(work, 'dex')] + classes, env)
+    else:
+        donor_apk = find_donor_apk()
+        if not donor_apk:
+            raise SystemExit('resources.arsc 已变化或缺少参考 APK，无法复用 classes.dex，请安装 JDK (javac)')
+        with zipfile.ZipFile(base_apk, 'r') as zb, zipfile.ZipFile(donor_apk, 'r') as zd:
+            new_arsc = zb.read('resources.arsc')
+            old_arsc = zd.read('resources.arsc')
+            if new_arsc != old_arsc:
+                raise SystemExit('resources.arsc 已变化或缺少参考 APK，无法复用 classes.dex，请安装 JDK (javac)')
+            with open(dex_file, 'wb') as df:
+                df.write(zd.read('classes.dex'))
+        print('==> 4-5/8 未检测到 JDK，resources.arsc 与旧包一致，复用既有 classes.dex')
+
+    print('==> 6/8 打包 dex 与对齐')
     with zipfile.ZipFile(base_apk, 'a', zipfile.ZIP_DEFLATED) as z:
         z.write(dex_file, 'classes.dex')
     aligned_apk = os.path.join(work, 'aligned.apk')
@@ -170,6 +229,8 @@ def main():
     if os.path.isfile(ks_src):
         shutil.copy2(ks_src, ks)
     else:
+        if not jdk_bin or not os.path.isfile(keytool):
+            raise SystemExit('缺少签名密钥 mobile/debug.keystore 且无 JDK keytool，请安装 JDK')
         run([
             keytool, '-genkeypair', '-v',
             '-keystore', ks, '-alias', 'androiddebugkey',
