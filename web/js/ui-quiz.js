@@ -1167,6 +1167,9 @@
       const aiWrap = App.el('div', 'ai-inline');
       aiWrap.id = 'aiInline';
       card.appendChild(aiWrap);
+      const aiAnchorWrap = App.el('div', 'ai-anchor-slot');
+      aiAnchorWrap.id = 'aiAnchorSlot';
+      card.appendChild(aiAnchorWrap);
       card.appendChild(renderExpAndNotes(q));
 
       wrap.appendChild(card);

@@ -444,7 +444,10 @@ main::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
 .ai-mini-btn.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .ai-mini-btn.star.on{background:var(--warnbg);border-color:var(--warnline);color:var(--warn)}
 
-/* 置顶知识锚点卡 + 可点击考点标签 */
+/* 知识锚点卡（知识坐标 + 可点击考点标签，展示于「我的错因与笔记」上方） */
+.ai-anchor-slot{display:none;margin-top:14px}
+.ai-anchor-slot.on{display:block}
+.ai-anchor-slot .ai-anchor-card{margin-bottom:0;padding:12px 14px;border-radius:12px}
 .ai-anchor-card{
   padding:10px 12px;border-radius:11px;margin-bottom:12px;
   background:var(--bg);border:1px solid var(--line);

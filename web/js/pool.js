@@ -423,6 +423,7 @@
           }
         }
         if (score <= 0) continue;
+        if (!options.includeSelf && sourceQ && App.isSameQuestion && App.isSameQuestion(sourceQ, q)) continue;
         if (subjHint && subjectCompatible(q.subject, subjHint)) score += 2;
 
         const m = mastery[q.id];
@@ -442,7 +443,27 @@
       });
 
       const limit = options.limit || 60;
-      const out = scored.slice(0, limit).map(function (x) { return x.q; });
+      const deduped = [];
+      for (let i = 0; i < scored.length; i++) {
+        const cur = scored[i];
+        let dupIdx = -1;
+        if (App.isSameQuestion) {
+          for (let j = 0; j < deduped.length; j++) {
+            if (App.isSameQuestion(deduped[j].q, cur.q)) {
+              dupIdx = j;
+              break;
+            }
+          }
+        }
+        if (dupIdx >= 0) {
+          if (App.isZhenti && App.isZhenti(cur.q) && !App.isZhenti(deduped[dupIdx].q)) {
+            deduped[dupIdx] = cur;
+          }
+          continue;
+        }
+        deduped.push(cur);
+      }
+      const out = deduped.slice(0, limit).map(function (x) { return x.q; });
       _tagMatchCache[cacheKey] = out;
       return out.slice();
     },

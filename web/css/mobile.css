@@ -33,6 +33,7 @@
   .tb-next{display:none}
   .verdict{margin-top:14px;padding:11px 13px;font-size:13.5px}
   .exp-box{background:var(--panel)}
+  .ai-anchor-slot .ai-anchor-card{background:var(--panel)}
 
   .undo-bar{bottom:calc(68px + env(safe-area-inset-bottom))}
   .draft-toolbar{

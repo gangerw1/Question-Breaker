@@ -38,6 +38,54 @@
     return App.isZhenti ? App.isZhenti(q) : !!(q.bk === 'z' || String(q.id || '').charAt(0) === 'z');
   }
 
+  function isSameQ(qa, qb) {
+    if (!qa || !qb) return false;
+    if (qa.id === qb.id) return true;
+    return App.isSameQuestion ? App.isSameQuestion(qa, qb) : false;
+  }
+
+  function preferBetterEntry(kept, cand) {
+    if (!!cand.isZt !== !!kept.isZt) return !!cand.isZt;
+    const ko = kept.q && kept.q.options ? kept.q.options.length : 0;
+    const co = cand.q && cand.q.options ? cand.q.options.length : 0;
+    const kClean = ko > 0 && ko <= 5;
+    const cClean = co > 0 && co <= 5;
+    if (cClean !== kClean) return cClean;
+    const kAns = !!(kept.q && kept.q.hasAnswer);
+    const cAns = !!(cand.q && cand.q.hasAnswer);
+    if (cAns !== kAns) return cAns;
+    return false;
+  }
+
+  function dedupeEntries(list) {
+    if (!list || list.length <= 1) return list ? list.slice() : [];
+    const kept = [];
+    let replaced = false;
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      if (!item || !item.q) continue;
+      let dupIdx = -1;
+      for (let j = 0; j < kept.length; j++) {
+        if (isSameQ(kept[j].q, item.q)) {
+          dupIdx = j;
+          break;
+        }
+      }
+      if (dupIdx >= 0) {
+        if (preferBetterEntry(kept[dupIdx], item)) {
+          kept[dupIdx] = Object.assign({}, item, {
+            score: Math.max(kept[dupIdx].score || 0, item.score || 0),
+          });
+          replaced = true;
+        }
+        continue;
+      }
+      kept.push(item);
+    }
+    if (replaced) kept.sort(cmpEntry);
+    return kept;
+  }
+
   function getScope() {
     const v = (App.Store && App.Store.treeOpenOf) ? App.Store.treeOpenOf('zrScope', 'all') : 'all';
     return v === 'zhenti' ? 'zhenti' : 'all';
@@ -394,7 +442,7 @@
     const searchIdx = (App.Pool && App.Pool.searchIdx) || {};
     const aiMap = (App.Store && App.Store.mem && App.Store.mem.aiCache) || {};
 
-    const scored = [];
+    let scored = [];
     const fallbackScored = [];
 
     for (let zi = 0; zi < _allList.length; zi++) {
@@ -464,6 +512,7 @@
       }
 
       if (directScore === 0 && tagKpScore === 0 && qKpOverlap === 0) continue;
+      if (isSameQ(q, z)) continue;
 
       const ztT = _allToks[zi] || {};
       let rawTagSub = 0;
@@ -513,11 +562,15 @@
     }
 
     scored.sort(cmpEntry);
+    scored = dedupeEntries(scored);
     if (scored.length < 3 && fallbackScored.length) {
       fallbackScored.sort(cmpEntry);
       for (let i = 0; i < fallbackScored.length && scored.length < 8; i++) {
-        scored.push(fallbackScored[i]);
+        const fb = fallbackScored[i];
+        const exists = scored.some(function (s) { return isSameQ(s.q, fb.q); });
+        if (!exists) scored.push(fb);
       }
+      scored = dedupeEntries(scored);
     }
 
     const scoredZt = scored.filter(function (e) { return e.isZt; });
@@ -610,6 +663,7 @@
       const zi = Number(candIndices[i]);
       const rec = candMap[zi];
       const z = _allList[zi];
+      if (!z || isSameQ(q, z)) continue;
       const ztT = _allToks[zi] || {};
 
       let rawSub = 0;
@@ -647,9 +701,12 @@
     scored.sort(cmpEntry);
     wideScored.sort(cmpEntry);
 
-    const scoredZt = scored.filter(function (e) { return e.isZt; });
-    const wideZt = wideScored.filter(function (e) { return e.isZt; });
-    const itemsAll = scored.slice(0, MAX_LOCAL_ITEMS);
+    const cleanScored = dedupeEntries(scored);
+    const cleanWide = dedupeEntries(wideScored);
+
+    const scoredZt = cleanScored.filter(function (e) { return e.isZt; });
+    const wideZt = cleanWide.filter(function (e) { return e.isZt; });
+    const itemsAll = cleanScored.slice(0, MAX_LOCAL_ITEMS);
     const itemsZhenti = scoredZt.slice(0, MAX_LOCAL_ITEMS);
 
     return {
@@ -657,10 +714,10 @@
       activeTag: '',
       itemsAll: itemsAll,
       itemsZhenti: itemsZhenti,
-      wideAll: wideScored.slice(0, 28),
+      wideAll: cleanWide.slice(0, 28),
       wideZhenti: wideZt.slice(0, 25),
       items: itemsAll,
-      wideItems: wideScored.slice(0, 28),
+      wideItems: cleanWide.slice(0, 28),
     };
   }
 
@@ -862,7 +919,12 @@
       (Array.isArray(parsed.items) ? parsed.items : []).forEach(function (it) {
         if (!it || !it.id || !validIds[it.id] || seen[it.id]) return;
         const zq = App.Pool && App.Pool.byId ? App.Pool.byId[it.id] : null;
+        if (!zq || isSameQ(q, zq)) return;
         if (scope === 'zhenti' && !isZhentiQ(zq)) return;
+        if (cleanItems.some(function (prev) {
+          const pq = App.Pool && App.Pool.byId ? App.Pool.byId[prev.id] : null;
+          return pq && isSameQ(pq, zq);
+        })) return;
         seen[it.id] = true;
         cleanItems.push({ id: it.id, rel: String(it.rel || '').trim() });
       });
@@ -1163,12 +1225,18 @@
 
     let displayItems = [];
     if (isAiView && aiMatchesScope) {
-      displayItems = (STATE.aiRes.items || []).map(function (it) {
+      const rawAi = (STATE.aiRes.items || []).map(function (it) {
         const zq = App.Pool.byId[it.id];
-        if (!zq) return null;
+        if (!zq || isSameQ(q, zq)) return null;
         if (scope === 'zhenti' && !isZhentiQ(zq)) return null;
         return { q: zq, rel: it.rel || '' };
       }).filter(Boolean);
+      for (let i = 0; i < rawAi.length; i++) {
+        const cur = rawAi[i];
+        if (!displayItems.some(function (prev) { return isSameQ(prev.q, cur.q); })) {
+          displayItems.push(cur);
+        }
+      }
     } else {
       displayItems = scope === 'zhenti' ? localZt : localAll;
     }

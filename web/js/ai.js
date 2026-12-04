@@ -536,6 +536,70 @@
     return document.getElementById('aiInline');
   }
 
+  function anchorSlotEl() {
+    return document.getElementById('aiAnchorSlot');
+  }
+
+  function clearAnchorSlot() {
+    const slot = anchorSlotEl();
+    if (!slot) return;
+    slot.classList.remove('on');
+    slot.innerHTML = '';
+    slot.onclick = null;
+  }
+
+  function renderAnchorSlot(curQ, parsed) {
+    const slot = anchorSlotEl();
+    if (!slot || !parsed || (!parsed.coord && !(parsed.tags && parsed.tags.length))) {
+      clearAnchorSlot();
+      return;
+    }
+    const parts = [];
+    parts.push('<div class="ai-anchor-card">');
+    if (parsed.coord) {
+      parts.push('<div class="ai-coord"><span class="ai-coord-lbl">知识坐标</span><span class="ai-coord-val">' + App.esc(parsed.coord) + '</span></div>');
+    }
+    if ((parsed.tags && parsed.tags.length) || (!AI_STATE.busy && curQ)) {
+      parts.push('<div class="ai-tag-row">');
+      (parsed.tags || []).forEach(function (tag) {
+        parts.push(
+          '<button type="button" class="ai-tag-chip" data-tag="' + App.esc(tag) + '" title="在题目检索中查找「#' + App.esc(tag) + '」相关真题与模拟题">' +
+          '<span>#' + App.esc(tag) + '</span>' +
+          '</button>'
+        );
+      });
+      if (!AI_STATE.busy && curQ) {
+        parts.push('<button type="button" class="ai-search-btn" id="aiOpenSearch" title="切换到题目检索查看同考点真题与模拟题">查同考点题目 →</button>');
+      }
+      parts.push('</div>');
+    }
+    parts.push('</div>');
+    slot.innerHTML = parts.join('');
+    slot.classList.add('on');
+    slot.onclick = function (e) {
+      const target = e.target;
+      if (!target || !target.closest) return;
+      const tagBtn = target.closest('.ai-tag-chip');
+      if (tagBtn) {
+        const tag = tagBtn.dataset.tag;
+        if (tag && curQ) {
+          close();
+          if (App.ZhentiSearch && App.ZhentiSearch.openWithTag) {
+            App.ZhentiSearch.openWithTag(curQ, tag);
+          }
+        }
+        return;
+      }
+      const openSearch = target.closest('#aiOpenSearch');
+      if (openSearch && curQ) {
+        close();
+        if (App.ZhentiSearch && App.ZhentiSearch.open) {
+          App.ZhentiSearch.open(curQ);
+        }
+      }
+    };
+  }
+
   function refreshBtnState(q) {
     const btn = document.getElementById('aiBtn');
     if (!btn || !q) return;
@@ -803,11 +867,13 @@
       box.classList.remove('on');
       box.innerHTML = '';
       box.onclick = null;
+      clearAnchorSlot();
       return;
     }
     box.classList.add('on');
 
     if (AI_STATE.error) {
+      clearAnchorSlot();
       box.innerHTML =
         '<div class="ai-err">解析失败：' + App.esc(AI_STATE.error) + '</div>' +
         '<div class="ai-actions">' +
@@ -818,6 +884,7 @@
     }
 
     if (AI_STATE.busy && !AI_STATE.text && !AI_STATE.reasoning) {
+      clearAnchorSlot();
       box.innerHTML =
         '<div class="ai-empty">正在思考（' + App.esc(AI_STATE.model === 'deepseek-reasoner' ? 'DeepSeek 深度推理' : '人卫十版口径') + '）…</div>' +
         '<div class="ai-actions"><button class="btn sm" id="aiStop">停止</button></div>';
@@ -826,6 +893,7 @@
     }
 
     if (!AI_STATE.text && !AI_STATE.reasoning) {
+      clearAnchorSlot();
       askKey(curQ);
       return;
     }
@@ -854,30 +922,7 @@
     }
     parts.push('</div></div>');
 
-    // 2. 置顶知识锚点卡（知识坐标 + 可点击考点标签 + 查同考点题目）
-    if (parsed.coord || parsed.tags.length) {
-      parts.push('<div class="ai-anchor-card">');
-      if (parsed.coord) {
-        parts.push('<div class="ai-coord"><span class="ai-coord-lbl">知识坐标</span><span class="ai-coord-val">' + App.esc(parsed.coord) + '</span></div>');
-      }
-      if (parsed.tags.length || (!AI_STATE.busy && curQ)) {
-        parts.push('<div class="ai-tag-row">');
-        parsed.tags.forEach(function (tag) {
-          parts.push(
-            '<button type="button" class="ai-tag-chip" data-tag="' + App.esc(tag) + '" title="在题目检索中查找「#' + App.esc(tag) + '」相关真题与模拟题">' +
-            '<span>#' + App.esc(tag) + '</span>' +
-            '</button>'
-          );
-        });
-        if (!AI_STATE.busy && curQ) {
-          parts.push('<button type="button" class="ai-search-btn" id="aiOpenSearch" title="切换到题目检索查看同考点真题与模拟题">查同考点题目 →</button>');
-        }
-        parts.push('</div>');
-      }
-      parts.push('</div>');
-    }
-
-    // 3. 深度思考过程（仅 deepseek-reasoner 有时展示）
+    // 2. 深度思考过程（仅 deepseek-reasoner 有时展示）
     if (AI_STATE.reasoning) {
       parts.push(
         '<details class="ai-reason"' + (AI_STATE.busy && !AI_STATE.text ? ' open' : '') + '>' +
@@ -1036,11 +1081,13 @@
 
     box.innerHTML = parts.join('');
     bindPanelEvents(box, curQ, parsed);
+    renderAnchorSlot(curQ, parsed);
   }
 
   function askKey(q) {
     const box = boxEl();
     if (!box) return;
+    clearAnchorSlot();
     if (App.ZhentiSearch && App.ZhentiSearch.close) App.ZhentiSearch.close();
     if (q) AI_STATE.qid = q.id;
     AI_STATE.open = true;
