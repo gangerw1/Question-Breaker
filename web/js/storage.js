@@ -17,6 +17,7 @@
     haptic: true,
     aiModel: 'deepseek-chat',
     aiAutoOpen: true,
+    aiAutoExplain: false,
   };
 
   function emptyTombstones() {

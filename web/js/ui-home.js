@@ -602,6 +602,27 @@
     rAiAuto.appendChild(swAiAuto);
     body.appendChild(rAiAuto);
 
+    // 4.3 自动 AI 解析（进入题目后台分析，提交后呈现）
+    const rAiSubmit = App.el('div', 'pref-row');
+    rAiSubmit.innerHTML = '<div><div class="pref-label">自动 AI 解析</div><div class="pref-desc">进入题目后在后台静默分析，提交答案后立即呈现（消耗 API 额度）</div></div>';
+    const swAiSubmit = App.el('button', 'sw' + (prefs.aiAutoExplain ? ' on' : ''));
+    swAiSubmit.onclick = function () {
+      const nextVal = !App.Store.mem.prefs.aiAutoExplain;
+      App.Store.setPref({ aiAutoExplain: nextVal });
+      swAiSubmit.classList.toggle('on', nextVal);
+      if (nextVal) {
+        if (App.AI && !App.AI.getKey()) {
+          App.toast('已开启，请先在上方填写 DeepSeek Key');
+        } else if (App.AI && App.AI.prefetch) {
+          App.AI.prefetch();
+        }
+      } else if (App.AI && App.AI.cancelPrefetch) {
+        App.AI.cancelPrefetch();
+      }
+    };
+    rAiSubmit.appendChild(swAiSubmit);
+    body.appendChild(rAiSubmit);
+
     // 4.5 多端云同步（手机 / 平板）
     const rSync = App.el('div', 'pref-row');
     rSync.innerHTML = '<div><div class="pref-label">多端云同步（手机/平板）</div><div class="pref-desc" id="prefSyncStatus"></div></div>';

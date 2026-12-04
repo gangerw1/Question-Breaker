@@ -83,6 +83,23 @@
 
   let _parseMemoKey = '';
   let _parseMemoVal = null;
+  let _prefetchTimer = null;
+
+  function clearPrefetchTimer() {
+    if (_prefetchTimer) {
+      clearTimeout(_prefetchTimer);
+      _prefetchTimer = null;
+    }
+  }
+
+  function cancelPrefetch() {
+    clearPrefetchTimer();
+    if (!AI_STATE.open && AI_STATE.busy) {
+      stopMain();
+      AI_STATE.busy = false;
+      AI_STATE.ctrl = null;
+    }
+  }
 
   function getKey() {
     try { return localStorage.getItem(AI_KEY_STORAGE) || ''; } catch (e) { return ''; }
@@ -1194,15 +1211,33 @@
     }
   }
 
-  async function request(q, force) {
-    if (!q) q = App.Pool.state.cur;
-    if (!q || AI_STATE.busy) return;
-    if (App.ZhentiSearch && App.ZhentiSearch.close) App.ZhentiSearch.close();
-    if (isFileBlocked() || !getKey()) { askKey(q); return; }
+  async function request(q, force, opts) {
+    const silent = !!(opts && opts.silent);
+    if (!q) q = App.Pool && App.Pool.state && App.Pool.state.cur;
+    if (!q) return;
+    if (AI_STATE.busy && AI_STATE.qid === q.id) {
+      if (!silent && !AI_STATE.open) {
+        if (App.ZhentiSearch && App.ZhentiSearch.close) App.ZhentiSearch.close();
+        AI_STATE.open = true;
+        paint();
+      }
+      return;
+    }
+    if (AI_STATE.busy && AI_STATE.qid !== q.id) {
+      stopMain();
+      AI_STATE.busy = false;
+      AI_STATE.ctrl = null;
+    }
+    if (!silent && App.ZhentiSearch && App.ZhentiSearch.close) App.ZhentiSearch.close();
+    if (isFileBlocked() || !getKey()) {
+      if (!silent) askKey(q);
+      return;
+    }
 
     stopFollowup();
+    if (AI_STATE.qid !== q.id) resetQuestionUiState(q.id);
     AI_STATE.qid = q.id;
-    AI_STATE.open = true;
+    AI_STATE.open = !silent;
     AI_STATE.error = '';
     AI_STATE.fuError = '';
 
@@ -1212,18 +1247,19 @@
         AI_STATE.text = cached.text;
         AI_STATE.reasoning = cached.reasoning || '';
         AI_STATE.model = cached.model || AI_DEFAULT_MODEL;
-        paint();
+        if (!silent) paint();
         return;
       }
     }
 
     const model = getModel();
+    const ctrl = new AbortController();
     AI_STATE.text = '';
     AI_STATE.reasoning = '';
     AI_STATE.model = model;
     AI_STATE.busy = true;
-    AI_STATE.ctrl = new AbortController();
-    paint();
+    AI_STATE.ctrl = ctrl;
+    if (!silent) paint();
 
     const isBigFill = q.type === 'fill' && ((q.blanks && q.blanks.length >= 8) || (q.stem && q.stem.length > 300));
     const maxTokens = model === 'deepseek-reasoner' ? 4096 : (isBigFill ? 3000 : 2300);
@@ -1237,13 +1273,22 @@
         {
           model: model,
           maxTokens: maxTokens,
-          signal: AI_STATE.ctrl.signal,
-          onReasoning: function (chunk) { AI_STATE.reasoning += chunk; },
-          onContent: function (chunk) { AI_STATE.text += chunk; },
-          onTick: function () { if (AI_STATE.qid === q.id) paint(); },
+          signal: ctrl.signal,
+          onReasoning: function (chunk) {
+            if (AI_STATE.ctrl !== ctrl) return;
+            AI_STATE.reasoning += chunk;
+          },
+          onContent: function (chunk) {
+            if (AI_STATE.ctrl !== ctrl) return;
+            AI_STATE.text += chunk;
+          },
+          onTick: function () {
+            if (AI_STATE.open && AI_STATE.ctrl === ctrl && AI_STATE.qid === q.id) paint();
+          },
         }
       );
 
+      if (AI_STATE.ctrl !== ctrl) return;
       if (AI_STATE.text) {
         saveRecord(q.id, {
           text: AI_STATE.text,
@@ -1253,8 +1298,9 @@
         });
       }
     } catch (err) {
+      if (AI_STATE.ctrl !== ctrl) return;
       if (err && err.name === 'AbortError') {
-        if (AI_STATE.text) {
+        if (AI_STATE.text && AI_STATE.text.length >= 120) {
           saveRecord(q.id, {
             text: AI_STATE.text,
             reasoning: AI_STATE.reasoning || '',
@@ -1266,8 +1312,12 @@
         AI_STATE.error = (err && err.message) || '网络异常';
       }
     } finally {
-      AI_STATE.busy = false;
-      if (AI_STATE.qid === q.id) paint();
+      if (AI_STATE.ctrl === ctrl) {
+        AI_STATE.busy = false;
+        AI_STATE.ctrl = null;
+        if (AI_STATE.open && AI_STATE.qid === q.id) paint();
+        else refreshBtnState(App.Pool && App.Pool.state && App.Pool.state.cur);
+      }
     }
   }
 
@@ -1368,13 +1418,75 @@
   }
 
   function close() {
+    clearPrefetchTimer();
     if (!AI_STATE.open && !AI_STATE.busy && !AI_STATE.fuBusy) return;
     if (AI_STATE.busy || AI_STATE.fuBusy) stop();
     AI_STATE.open = false;
     AI_STATE.busy = false;
+    AI_STATE.ctrl = null;
     AI_STATE.fuBusy = false;
+    AI_STATE.fuCtrl = null;
     AI_STATE.fuDraft = null;
     paint();
+  }
+
+  function prefetch(q) {
+    if (!q) q = App.Pool && App.Pool.state && App.Pool.state.cur;
+    if (!q) return false;
+    const prefs = App.Store && App.Store.mem && App.Store.mem.prefs;
+    if (!(prefs && prefs.aiAutoExplain)) return false;
+    const appEl = document.getElementById('app');
+    if (appEl && appEl.classList.contains('hide')) return false;
+    const S = App.Pool && App.Pool.state;
+    if (!S || !S.cur || S.cur.id !== q.id || S.locked || S.recite) return false;
+    if (hasCache(q.id) || isFileBlocked() || !getKey()) return false;
+    if (AI_STATE.busy && AI_STATE.qid === q.id) return true;
+    if (!AI_STATE.busy && AI_STATE.qid === q.id && AI_STATE.error) return false;
+    request(q, false, { silent: true });
+    return true;
+  }
+
+  function schedulePrefetch(q) {
+    clearPrefetchTimer();
+    if (!q) return;
+    const prefs = App.Store && App.Store.mem && App.Store.mem.prefs;
+    if (!(prefs && prefs.aiAutoExplain)) return;
+    const S = App.Pool && App.Pool.state;
+    if (!S || S.locked || S.recite) return;
+    if (hasCache(q.id) || isFileBlocked() || !getKey()) return;
+    _prefetchTimer = setTimeout(function () {
+      _prefetchTimer = null;
+      prefetch(q);
+    }, 350);
+  }
+
+  function autoExplain(q) {
+    clearPrefetchTimer();
+    if (!q) q = App.Pool && App.Pool.state && App.Pool.state.cur;
+    if (!q) return false;
+    if (hasCache(q.id)) {
+      return openCached(q);
+    }
+    if (AI_STATE.qid === q.id && (AI_STATE.busy || AI_STATE.error)) {
+      if (App.ZhentiSearch && App.ZhentiSearch.close) App.ZhentiSearch.close();
+      AI_STATE.open = true;
+      paint();
+      return true;
+    }
+    if (isFileBlocked()) {
+      App.toast('本地 file:// 网页无法联网调用 AI 解析');
+      return false;
+    }
+    if (!getKey()) {
+      App.toast('请先在设置中填写 DeepSeek Key 以启用自动 AI 解析');
+      return false;
+    }
+    if (AI_STATE.qid !== q.id) {
+      if (AI_STATE.busy || AI_STATE.fuBusy) stop();
+      resetQuestionUiState(q.id);
+    }
+    request(q, false);
+    return true;
   }
 
   function openCached(q) {
@@ -1396,6 +1508,7 @@
   }
 
   function toggle(q) {
+    clearPrefetchTimer();
     if (!q) q = App.Pool.state.cur;
     if (!q) return;
     if (AI_STATE.open && AI_STATE.qid === q.id) {
@@ -1404,6 +1517,11 @@
       return;
     }
     if (App.ZhentiSearch && App.ZhentiSearch.close) App.ZhentiSearch.close();
+    if (AI_STATE.qid === q.id && AI_STATE.busy && !AI_STATE.open) {
+      AI_STATE.open = true;
+      paint();
+      return;
+    }
     if (AI_STATE.qid !== q.id) {
       if (AI_STATE.busy || AI_STATE.fuBusy) stop();
       resetQuestionUiState(q.id);
@@ -1425,10 +1543,15 @@
   }
 
   function restore(q) {
+    clearPrefetchTimer();
     if (!q) return;
     refreshBtnState(q);
     if (AI_STATE.qid !== q.id) {
       if (AI_STATE.busy || AI_STATE.fuBusy) stop();
+      AI_STATE.busy = false;
+      AI_STATE.ctrl = null;
+      AI_STATE.fuBusy = false;
+      AI_STATE.fuCtrl = null;
       resetQuestionUiState(q.id);
       AI_STATE.open = false;
       AI_STATE.text = '';
@@ -1447,12 +1570,18 @@
       return;
     }
     paint();
+    if (S && !S.locked && !S.recite && prefs && prefs.aiAutoExplain) {
+      schedulePrefetch(q);
+    }
   }
 
   App.AI = {
     toggle: toggle,
     close: close,
     openCached: openCached,
+    autoExplain: autoExplain,
+    prefetch: prefetch,
+    cancelPrefetch: cancelPrefetch,
     restore: restore,
     stop: stop,
     hasCache: hasCache,

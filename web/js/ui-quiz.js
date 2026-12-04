@@ -1142,6 +1142,7 @@
       redo.style.display = S.locked ? '' : 'none';
       redo.onclick = function () {
         cancelAutoNext();
+        if (App.AI && App.AI.close) App.AI.close();
         // 复习模式仅重置本轮自测状态，普通模式清除本轮 attempt，均不删除 mastery 历史
         if (!isReviewMode()) App.Store.del('attempts', q.id);
         _sessionAnswered.delete(q.id);
@@ -1205,6 +1206,7 @@
       const S = App.Pool.state;
       const q = S.cur;
       if (!q) return;
+      const prefs = App.Store.mem.prefs;
 
       if (q.type === 'fill') {
         const inputs = Array.from(document.querySelectorAll('.fill-grid input'));
@@ -1219,6 +1221,9 @@
         updateReviewBar();
         App.CardUI.updateSingle(S.idx);
         updateHStat();
+        if (prefs && prefs.aiAutoExplain && App.AI && App.AI.autoExplain) {
+          App.AI.autoExplain(q);
+        }
         return;
       }
 
@@ -1236,6 +1241,9 @@
         App.CardUI.updateSingle(S.idx);
         updateHStat();
         if (fromSingleTap) App.SRS.showUndoBar('已记录作答 · 误点了？');
+        if (prefs && prefs.aiAutoExplain && App.AI && App.AI.autoExplain) {
+          App.AI.autoExplain(q);
+        }
         return;
       }
 
@@ -1262,14 +1270,16 @@
         App.SRS.showUndoBar(ok ? '✓ 已提交 · 误点可撤回' : '✗ 已记错题 · 误点可撤回');
       }
 
-      // 可选：判错后自动展开本机已缓存的 AI 解析（零费用，未缓存不请求）
-      const prefs = App.Store.mem.prefs;
-      if (!ok && (!prefs || prefs.aiAutoOpen !== false) && App.AI && App.AI.hasCache(q.id)) {
+      // 提交后自动 AI 解析（优先于仅错题展开缓存；触发时不自动跳下一题以免打断阅读）
+      let autoAiTriggered = false;
+      if (prefs && prefs.aiAutoExplain && App.AI && App.AI.autoExplain) {
+        autoAiTriggered = !!App.AI.autoExplain(q);
+      } else if (!ok && (!prefs || prefs.aiAutoOpen !== false) && App.AI && App.AI.hasCache(q.id)) {
         App.AI.openCached(q);
       }
 
-      // 可选：答对自动跳下一题（仅单选/多选答对，且非末题，不打断查看错题解析）
-      if (ok && prefs && prefs.autoNext && !S.recite && S.idx < S.pool.length - 1) {
+      // 可选：答对自动跳下一题（仅单选/多选答对，且非末题，不打断查看错题或自动 AI 解析）
+      if (!autoAiTriggered && ok && prefs && prefs.autoNext && !S.recite && S.idx < S.pool.length - 1) {
         _autoNextTimer = setTimeout(function () {
           QuizUI.goNext();
         }, prefs.autoNextDelay || 650);
@@ -1278,6 +1288,7 @@
 
     undoLast: function () {
       cancelAutoNext();
+      if (App.AI && App.AI.close) App.AI.close();
       const id = App.SRS.rollbackUndo();
       if (!id) return;
       if (App.haptic) App.haptic('undo');

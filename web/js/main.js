@@ -70,6 +70,7 @@
   App.showHome = function () {
     try { sessionStorage.setItem(VIEW_KEY, 'home'); } catch (e) {}
     App.SRS.clearUndoBar();
+    if (App.AI && App.AI.cancelPrefetch) App.AI.cancelPrefetch();
     if (App.Draft) App.Draft.onLeaveQuiz();
     if (App.Pool && App.Pool.clearReturn) App.Pool.clearReturn();
     App.closeDrawers();
@@ -94,6 +95,7 @@
   App.showKB = function () {
     try { sessionStorage.setItem(VIEW_KEY, 'kb'); } catch (e) {}
     App.SRS.clearUndoBar();
+    if (App.AI && App.AI.cancelPrefetch) App.AI.cancelPrefetch();
     if (App.Draft) App.Draft.onLeaveQuiz();
     App.closeDrawers();
     document.getElementById('homeView').style.display = 'none';
