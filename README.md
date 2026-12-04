@@ -5,11 +5,11 @@
 **Question-Breaker** — 零依赖离线单文件网页 & 轻量安卓刷题客户端
 
 [![Release](https://img.shields.io/github/v/release/gangerw1/Question-Breaker?label=Release&color=2563eb&style=flat-square)](https://github.com/gangerw1/Question-Breaker/releases/latest)
-[![Questions](https://img.shields.io/badge/题库总量-3%2C481%20题%20%2F%20110%20卷-16a34a?style=flat-square)](#题库构成)
+[![Questions](https://img.shields.io/badge/题库总量-6%2C931%20题-16a34a?style=flat-square)](#题库构成)
 [![Web](https://img.shields.io/badge/网页端-单文件离线%20HTML-f59e0b?style=flat-square)](#快速开始)
-[![Android](https://img.shields.io/badge/Android-5.0%2B%20(~489%20KB)-3ddc84?style=flat-square)](#安卓客户端与原生能力)
+[![Android](https://img.shields.io/badge/Android-5.0%2B%20(~981%20KB)-3ddc84?style=flat-square)](#安卓客户端与原生能力)
 
-面向 306 西医综合考研复习的离线刷题工具。将 **3,481 道题目**、**艾宾浩斯遗忘曲线复习**、**刷题草稿纸**、**DeepSeek AI 讲题** 与 **WebDAV 多端云同步** 全部内联进一个单文件网页，并打包为不足 500 KB 的原生 WebView 安卓客户端。
+面向 306 西医综合考研复习的离线刷题工具。将 **6,931 道题目**（模拟题 3,481 题 + 2007–2026 近 20 年 306 真题 3,450 题）、**统一微考点题目检索**、**艾宾浩斯遗忘曲线复习**、**知识点狂背本**、**刷题草稿纸**、**DeepSeek AI 带点精讲** 与 **WebDAV 多端云同步** 全部内联进一个单文件网页，并打包为不足 1 MB 的原生 WebView 安卓客户端。
 
 [快速开始](#快速开始) · [核心功能](#核心功能) · [题库构成](#题库构成) · [配置指南](#配置指南) · [安卓客户端](#安卓客户端与原生能力) · [构建与发版](#本地开发构建与发版) · [目录结构](#项目目录结构与数据说明) · [版本历史](#版本历史)
 
@@ -21,19 +21,19 @@
 
 ### 方式一：安卓手机 / 平板（推荐）
 
-前往 [GitHub Releases 最新版](https://github.com/gangerw1/Question-Breaker/releases/latest) 页面，或直接使用下方链接下载当前最新版本 **`v2.2.0`**（支持 Android 5.0+，安装包约 **489 KB**）：
+前往 [GitHub Releases 最新版](https://github.com/gangerw1/Question-Breaker/releases/latest) 页面，或直接使用下方链接下载当前最新版本 **`v2.4.0`**（支持 Android 5.0+，安装包约 **981 KB**）：
 
 | 下载通道 | 下载链接 | 说明 |
 |---|---|---|
-| GitHub 官方直链 | [下载 `ttsx-quiz-v2.2.0.apk`](https://github.com/gangerw1/Question-Breaker/releases/download/v2.2.0/ttsx-quiz-v2.2.0.apk) | 海外网络或代理环境推荐 |
-| 国内镜像加速（ghfast） | [镜像下载 `ttsx-quiz-v2.2.0.apk`](https://ghfast.top/https://github.com/gangerw1/Question-Breaker/releases/download/v2.2.0/ttsx-quiz-v2.2.0.apk) | 国内直连推荐 |
+| GitHub 官方直链 | [下载 `ttsx-quiz-v2.4.0.apk`](https://github.com/gangerw1/Question-Breaker/releases/download/v2.4.0/ttsx-quiz-v2.4.0.apk) | 海外网络或代理环境推荐 |
+| 国内镜像加速（ghfast） | [镜像下载 `ttsx-quiz-v2.4.0.apk`](https://ghfast.top/https://github.com/gangerw1/Question-Breaker/releases/download/v2.4.0/ttsx-quiz-v2.4.0.apk) | 国内直连推荐 |
 
 > [!TIP]
 > **安装后无需再手动回来找新版**：App 内置自动检查更新功能，支持 GitHub Releases 直连与国内镜像加速自动回退、下载后自动校验 **SHA-256** 并拉起系统安装器完成原地升级。
 
 ### 方式二：电脑浏览器离线刷题
 
-克隆或下载本仓库源码后，运行 `python build_web.py` 即可在根目录生成单文件 `刷题.html`（约 2.3 MB，全部 3,481 道题目与前端代码已内联打包），直接双击即可离线刷题。
+克隆或下载本仓库源码后，运行 `python build_web.py` 即可在根目录生成单文件 `刷题.html`（约 4.7 MB，全部 6,931 道题目、微考点索引与前端代码已内联打包），直接双击即可离线刷题。
 
 ### 方式三：本地 HTTP 服务启动（推荐在电脑使用 AI 解析 / 云同步时使用）
 
@@ -52,10 +52,10 @@
 
 | 文件 / 目录 | 说明 | 大小 / 规模 |
 |---|---|---|
-| `刷题.html` | 运行 [`build_web.py`](build_web.py) 生成的单文件刷题网页，双击离线可用 | ~2.2 MB（构建产物） |
-| `天天师兄题库.apk` | 安卓客户端安装包（Android 5.0+），前往 [Releases](https://github.com/gangerw1/Question-Breaker/releases/latest) 下载或本地构建 | ~489 KB |
-| [`data/questions.json`](data/questions.json) | 全部题目结构化数据 | 3,481 题 |
-| [`data/tree.json`](data/tree.json) | 全局一致的分类树（大类 → 试卷 → 科目） | 110 份试卷 |
+| `刷题.html` | 运行 [`build_web.py`](build_web.py) 生成的单文件刷题网页，双击离线可用 | ~4.7 MB（构建产物） |
+| `天天师兄题库.apk` | 安卓客户端安装包（Android 5.0+），前往 [Releases](https://github.com/gangerw1/Question-Breaker/releases/latest) 下载或本地构建 | ~981 KB |
+| [`data/questions.json`](data/questions.json) | 模拟题库结构化数据 | 3,481 题 / 110 卷 |
+| [`data/zhenti.json`](data/zhenti.json) | 2007–2026 近 20 年 306 真题数据（含微考点索引） | 3,450 题 / 20 套 |
 | [`web/`](web) & [`mobile/`](mobile) | 网页端模块化源码与安卓原生 WebView 壳工程 | 零外部构建依赖 |
 
 ---
@@ -156,7 +156,7 @@
 
 ## 安卓客户端与原生能力
 
-安卓客户端（包名 `com.ttsx.quiz`，`minSdkVersion 21` / `targetSdkVersion 34`）基于原生 `WebView` 构建，**零 Gradle/第三方 SDK 依赖**，安装包仅约 **489 KB**。打包时自动内嵌与本地 `刷题.html` 完全同一份网页与题库数据。
+安卓客户端（包名 `com.ttsx.quiz`，`minSdkVersion 21` / `targetSdkVersion 34`）基于原生 `WebView` 构建，**零 Gradle/第三方 SDK 依赖**，安装包仅约 **981 KB**。打包时自动内嵌与本地 `刷题.html` 完全同一份网页与全量 6,931 题数据。
 
 ### 浏览器 vs 安卓 APK 能力对比
 
@@ -289,6 +289,7 @@ Question-Breaker/
 
 完整记录可查阅 [`更新日志/`](更新日志/README.md) 或结构化清单 [`changelog.json`](changelog.json)，也可在网页/App 内直接打开「更新日志」时间线查看：
 
+- [**v2.4.0**](https://github.com/gangerw1/Question-Breaker/releases/tag/v2.4.0)（2026-12-04）：新增 **2007–2026 近 20 年 306 真题 3,450 题**（全库扩充至 **6,931 题**）；上线零级双题库（模拟题库 / 历年真题，支持按年份与按章节共享进度）；新增基于 284 个微考点索引的统一 **「题目检索」**（全部/只看真题切换、内联自测、专题连刷、AI 深度精筛，与 AI 解析面板互斥联动）；新增 **「知识点狂背本 · 以题带点」** 与 AI 精讲升级，并全面精简首页首屏布局。
 - [**v2.3.1**](https://github.com/gangerw1/Question-Breaker/releases/tag/v2.3.1)（2026-12-02）：冲刺班-文件新增「四套卷 第（一）套」完整 165 题（含 15 组 40 题 A3/A4 病例题组与 20 题 B 型共用选项），全库扩充至 **3,481 题 / 110 卷**。
 - [**v2.3.0**](https://github.com/gangerw1/Question-Breaker/releases/tag/v2.3.0)（2026-12-02）：升级艾宾浩斯与错题库多维排序、病例题组聚拢、科目筛选与本轮复测答题卡同步；优化平板端答题卡抽屉居中 10 列布局；深度优化 DeepSeek AI 解析提示词（新增「以题带点复习」模块）、填空题拼接与竖屏渲染。
 - [**v2.2.1**](https://github.com/gangerw1/Question-Breaker/releases/tag/v2.2.1)（2026-11-30）：修复更新日志「优化」标签样式冲突。

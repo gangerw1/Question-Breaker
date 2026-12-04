@@ -15,6 +15,8 @@
     autoNextDelay: 650,
     graduateStreak: 2,
     haptic: true,
+    aiModel: 'deepseek-chat',
+    aiAutoOpen: true,
   };
 
   function emptyTombstones() {
@@ -82,6 +84,7 @@
   const Store = {
     db: null,
     mode: 'memory', // 'idb' | 'fallback'
+    aiRev: 0,
     mem: {
       attempts: {},
       mastery: {},
@@ -286,6 +289,7 @@
 
     _clearStore(storeName) {
       this.mem[storeName] = {};
+      if (storeName === 'aiCache') this.aiRev++;
       if (this.db) {
         try {
           const tx = this.db.transaction(storeName, 'readwrite');
@@ -321,6 +325,7 @@
       if (this._clearTombstoneIfStale(storeName, row.id, ts)) {
         this.setMeta('tombstones', this.mem.tombstones);
       }
+      if (storeName === 'aiCache') this.aiRev++;
       this._emitChange(storeName, 1);
       return row;
     },
@@ -346,6 +351,7 @@
         this._scheduleFallbackSave();
       }
       if (tbDirty) this.setMeta('tombstones', this.mem.tombstones);
+      if (storeName === 'aiCache') this.aiRev++;
       this._emitChange(storeName, rows.length);
     },
 
@@ -519,7 +525,7 @@
       const root = (parsed && parsed.data) ? parsed.data : parsed;
       if (!root || typeof root !== 'object') throw new Error('不是有效的记录文件');
 
-      const isV2 = !!(root.attempts || root.mastery || root.notes || root.myans || root.fav || root.tombstones);
+      const isV2 = !!(root.attempts || root.mastery || root.notes || root.myans || root.aiCache || root.fav || root.tombstones);
       const isV1 = !!root.rec;
       if (!isV2 && !isV1) throw new Error('文件里没有可识别的作答记录');
 
@@ -747,20 +753,110 @@
           if (delList.length) Store.delBatch('mastery', delList);
         })();
 
-        // 4. 合并 aiCache（增量合并，不删除）
+        // 4. 合并 aiCache（增量合并正文、深挖追问列表与狂背本星标，不丢任一端追问）
         (function mergeAi() {
           const locMap = Store.mem.aiCache || {};
           const aiBatch = [];
           const allIds = new Set(Object.keys(locMap).concat(Object.keys(inAi)));
+
+          function mergeFollowups(curRec, incRec) {
+            const curList = Array.isArray(curRec && curRec.followups) ? curRec.followups : [];
+            const incList = Array.isArray(incRec && incRec.followups) ? incRec.followups : [];
+            const curDel = (curRec && curRec.deletedFollowups && typeof curRec.deletedFollowups === 'object') ? curRec.deletedFollowups : {};
+            const incDel = (incRec && incRec.deletedFollowups && typeof incRec.deletedFollowups === 'object') ? incRec.deletedFollowups : {};
+            const curById = {}, incById = {};
+            curList.forEach(function (f) { if (f && f.id) curById[f.id] = f; });
+            incList.forEach(function (f) { if (f && f.id) incById[f.id] = f; });
+            const fids = new Set(
+              Object.keys(curById).concat(Object.keys(incById))
+                .concat(Object.keys(curDel)).concat(Object.keys(incDel))
+            );
+            const nextList = [];
+            const nextDel = {};
+            let changedFromCur = false;
+            let curAhead = false;
+
+            fids.forEach(function (fid) {
+              const cf = curById[fid] || null;
+              const inf = incById[fid] || null;
+              const cTs = cf ? (cf.updatedAt || 0) : 0;
+              const iTs = inf ? (inf.updatedAt || 0) : 0;
+              const cDel = curDel[fid] || 0;
+              const iDel = incDel[fid] || 0;
+              const maxLive = Math.max(cTs, iTs);
+              const maxDel = Math.max(cDel, iDel);
+
+              if (maxDel > maxLive) {
+                nextDel[fid] = maxDel;
+                if (cf || cDel !== maxDel) changedFromCur = true;
+                if (inf || cDel > iDel) curAhead = true;
+                return;
+              }
+              if (cDel > 0 && cDel <= maxLive) changedFromCur = true;
+              if (inf && (!cf || iTs > cTs)) {
+                nextList.push(Object.assign({}, inf));
+                changedFromCur = true;
+              } else if (cf) {
+                nextList.push(Object.assign({}, cf));
+                if (!inf || cTs > iTs || iDel > 0) curAhead = true;
+              }
+            });
+
+            nextList.sort(function (a, b) { return (a.updatedAt || 0) - (b.updatedAt || 0); });
+            return { list: nextList, del: nextDel, changedFromCur: changedFromCur, curAhead: curAhead };
+          }
+
           allIds.forEach(function (id) {
             if (validSet && !validSet.has(id)) return;
             const inc = inAi[id];
             const cur = locMap[id];
-            if (inc && inc.text && (!cur || (inc.updatedAt || 0) > (cur.updatedAt || 0))) {
+            if (inc && inc.text && !cur) {
               aiBatch.push(Object.assign({}, inc, { id: id }));
               mergedAi++;
               remoteApplied = true;
-            } else if (cur && cur.text && (!inc || !inc.text || (cur.updatedAt || 0) > (inc.updatedAt || 0))) {
+              return;
+            }
+            if (cur && cur.text && (!inc || !inc.text)) {
+              localAhead = true;
+              return;
+            }
+            if (!cur || !inc || !inc.text) return;
+
+            const curTextTs = cur.textUpdatedAt || cur.updatedAt || 0;
+            const incTextTs = inc.textUpdatedAt || inc.updatedAt || 0;
+            const useIncText = incTextTs > curTextTs;
+            const textCurAhead = curTextTs > incTextTs;
+
+            const curStarTs = cur.starredAt || 0;
+            const incStarTs = inc.starredAt || 0;
+            const useIncStar = incStarTs > curStarTs;
+            const starCurAhead = curStarTs > incStarTs;
+
+            const fu = mergeFollowups(cur, inc);
+
+            if (useIncText || useIncStar || fu.changedFromCur) {
+              const merged = {
+                id: id,
+                text: useIncText ? inc.text : cur.text,
+                textUpdatedAt: Math.max(curTextTs, incTextTs),
+                updatedAt: Math.max(cur.updatedAt || 0, inc.updatedAt || 0, curTextTs, incTextTs, curStarTs, incStarTs),
+              };
+              const src = useIncText ? inc : cur;
+              if (src.reasoning) merged.reasoning = src.reasoning;
+              if (src.model) merged.model = src.model;
+              if (fu.list.length) merged.followups = fu.list;
+              if (Object.keys(fu.del).length) merged.deletedFollowups = fu.del;
+              const finalStar = useIncStar ? !!inc.starred : !!cur.starred;
+              const finalStarTs = Math.max(curStarTs, incStarTs);
+              if (finalStar || finalStarTs) {
+                merged.starred = finalStar;
+                merged.starredAt = finalStarTs;
+              }
+              aiBatch.push(merged);
+              mergedAi++;
+              remoteApplied = true;
+            }
+            if (textCurAhead || starCurAhead || fu.curAhead) {
               localAhead = true;
             }
           });

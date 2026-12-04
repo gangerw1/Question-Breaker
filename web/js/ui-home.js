@@ -7,8 +7,23 @@
     { id: '病例分析狂背真题', label: '病例', cats: ['病例分析狂背真题'] },
     { id: '基础强化班-考试', label: '基础强化', cats: ['基础强化班-考试', '基础强化班-文件'] },
     { id: '冲刺班-文件', label: '冲刺', cats: ['冲刺班-文件'] },
-    { id: '历年真题专用模拟题', label: '历年真题', cats: ['历年真题专用模拟题'] },
+    { id: '历年真题专用模拟题', label: '真题模拟', cats: ['历年真题专用模拟题'] },
   ];
+
+  const ZHENTI_MODES = [
+    { id: 'year', label: '按年份（2007–2026）' },
+    { id: 'chapter', label: '按章节（天天师兄序）' },
+  ];
+
+  function getActiveBank() {
+    const saved = App.Store ? App.Store.treeOpenOf('hbank', 'mock') : 'mock';
+    return saved === 'zhenti' ? 'zhenti' : 'mock';
+  }
+
+  function getActiveZhentiMode() {
+    const saved = App.Store ? App.Store.treeOpenOf('hzmode', 'year') : 'year';
+    return saved === 'chapter' ? 'chapter' : 'year';
+  }
 
   function ico(name, size, fallback) {
     return App.ico ? App.ico(name, size) : (fallback || '');
@@ -22,20 +37,20 @@
     return CAT_TABS[0];
   }
 
-  function renderWeakness() {
+  function renderWeakness(bank) {
     const wrap = document.getElementById('weakWrap');
     if (!wrap) return;
-    const rows = App.Pool.weakChapters(6);
+    const rows = App.Pool.weakChapters(6, bank);
     if (!rows.length) {
       wrap.innerHTML = '';
       return;
     }
 
-    const open = App.Store.treeOpenOf('hweak', true);
+    const open = App.Store.treeOpenOf('hweak', false);
     const box = App.el('div', 'weak-box' + (open ? ' open' : ''));
     const head = App.el('button', 'weak-head',
-      '<span>薄弱章节排行</span>' +
-      '<span class="sub">按错题率与累计错次排序</span>' +
+      '<span>' + (bank === 'zhenti' ? '真题薄弱章节排行' : '薄弱章节排行') + '</span>' +
+      '<span class="sub">共 ' + rows.length + ' 章 · 点击展开</span>' +
       '<span class="carw">' + ico('chevronRight', 14, '▶') + '</span>');
     head.onclick = function () {
       App.Store.setTreeOpen('hweak', box.classList.toggle('open'));
@@ -52,7 +67,7 @@
         (r.inWrong ? ('（待攻克 ' + r.inWrong + ' 题）') : '') + '</div>' +
         '<div class="weak-bar"><i style="width:' + Math.max(8, r.errRate) + '%"></i></div>';
       const go = App.el('button', 'weak-go', '去攻克');
-      go.onclick = function () { App.enterQuiz('paper:' + r.paper); };
+      go.onclick = function () { App.enterQuiz(r.filterKey || ('paper:' + r.paper)); };
       item.appendChild(info);
       item.appendChild(go);
       body.appendChild(item);
@@ -64,25 +79,69 @@
   }
 
   function renderHome() {
-    const st = App.Pool.globalStats();
+    const activeBank = getActiveBank();
+    const gSt = App.Pool.globalStats();
+    const mockSt = App.Pool.bankStats('mock');
+    const ztSt = App.Pool.bankStats('zhenti');
+    const curSt = activeBank === 'zhenti' ? ztSt : mockSt;
+
+    // 顶部零级题库统计摘要
     const meta = document.getElementById('homeMeta');
     if (meta) {
-      meta.innerHTML = '27考研西医综合 · 共 <b>' + st.total + '</b> 题' +
-        (st.done ? (' · 已做 <b>' + st.done + '</b> · 正确率 <b>' + st.pct + '%</b>') : '');
+      const bankTitle = activeBank === 'zhenti' ? '306 历年真题（2007–2026）' : '27考研西医综合 · 模拟题库';
+      meta.innerHTML = bankTitle + ' · 共 <b>' + curSt.total + '</b> 题' +
+        (curSt.done ? (' · 已做 <b>' + curSt.done + '</b> · 正确率 <b>' + curSt.pct + '%</b>') : '');
     }
 
-    // 继续上次
-    const lk = App.Store.mem.lastKey;
+    // 零级题库切换条（模拟题库 vs 历年真题）
+    const bankSwitch = document.getElementById('homeBankSwitch');
+    if (bankSwitch) {
+      const subM = document.getElementById('bankSubMock');
+      const subZ = document.getElementById('bankSubZhenti');
+      const progM = document.getElementById('bankProgMock');
+      const progZ = document.getElementById('bankProgZhenti');
+      if (subM) subM.textContent = mockSt.done ? (mockSt.done + '/' + mockSt.total) : (mockSt.total + '题');
+      if (subZ) subZ.textContent = ztSt.done ? (ztSt.done + '/' + ztSt.total) : (ztSt.total + '题');
+      if (progM) progM.style.width = (mockSt.total ? Math.round(mockSt.done / mockSt.total * 100) : 0) + '%';
+      if (progZ) progZ.style.width = (ztSt.total ? Math.round(ztSt.done / ztSt.total * 100) : 0) + '%';
+
+      bankSwitch.querySelectorAll('.bank-tab').forEach(function (btn) {
+        const isOn = btn.dataset.bank === activeBank;
+        btn.classList.toggle('on', isOn);
+        btn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+        btn.onclick = function () {
+          if (btn.dataset.bank === getActiveBank()) return;
+          App.Store.setTreeOpen('hbank', btn.dataset.bank);
+          renderHome();
+        };
+      });
+    }
+
+    // 继续上次（按当前零级题库独立记录）
+    const lkKey = activeBank === 'zhenti' ? 'lastKeyZhenti' : 'lastKeyMock';
+    let lk = App.Store.treeOpenOf(lkKey, '');
+    if (!lk && activeBank === 'mock') {
+      const legacy = App.Store.mem.lastKey || '';
+      if (legacy && !legacy.startsWith('zch:') && !legacy.startsWith('zsubj:') && legacy !== 'bank:zhenti') {
+        const pm = legacy.startsWith('paper:') ? App.Pool.paperMeta[legacy.slice(6)] : null;
+        if (!pm || pm.bk !== 'z') lk = legacy;
+      }
+    }
     const ct = document.getElementById('contTitle');
     const csub = document.getElementById('contSub');
+    const contBtn = document.getElementById('contBtn');
+    if (contBtn) contBtn.dataset.lastKey = lk || (activeBank === 'zhenti' ? 'paper:2026年真题' : 'bank:mock');
     if (lk && App.Pool.countForKey(lk)) {
       const total = App.Pool.countForKey(lk);
       const pos = Math.min((App.Store.mem.pos[lk + '|normal'] || 0) + 1, total);
-      ct.textContent = '继续上次';
+      ct.textContent = activeBank === 'zhenti' ? '继续刷真题' : '继续上次';
       csub.textContent = App.Pool.keyLabel(lk) + ' · 第 ' + pos + '/' + total + ' 题';
+    } else if (activeBank === 'zhenti') {
+      ct.textContent = '开始刷近 20 年真题';
+      csub.textContent = '从 2026 年 306 真题第 1 题开始 · 共 ' + ztSt.total + ' 题';
     } else {
       ct.textContent = '开始刷题';
-      csub.textContent = '从第一题开始 · 共 ' + DATA.length + ' 题';
+      csub.textContent = '从第一题开始 · 共 ' + mockSt.total + ' 题';
     }
 
     // 艾宾浩斯今日待复习卡片
@@ -95,44 +154,165 @@
       dueCnt.textContent = String(dueStats.total);
       if (dueStats.total > 0) {
         const parts = [];
-        if (dueStats.overdue > 0) parts.push('含 ' + dueStats.overdue + ' 题已逾期');
-        if (dueStats.inWrong > 0) parts.push('未斩 ' + dueStats.inWrong + ' 题');
-        if (dueStats.consolidate > 0) parts.push('巩固 ' + dueStats.consolidate + ' 题');
-        if (!dueStats.overdue) {
+        if (dueStats.overdue > 0) parts.push('逾期 ' + dueStats.overdue);
+        if (dueStats.inWrong > 0) parts.push('未斩 ' + dueStats.inWrong);
+        if (dueStats.consolidate > 0) parts.push('巩固 ' + dueStats.consolidate);
+        if (!parts.length) {
           parts.push('连对 ' + ((App.Store.mem.prefs && App.Store.mem.prefs.graduateStreak) || 2) + ' 次移出');
         }
         dueSub.textContent = parts.join(' · ');
       } else {
         const up = App.SRS.getNextUpcoming();
         dueSub.textContent = up.ts
-          ? ('今日已清空 · 下次复习：' + App.formatDueDate(up.ts) + '（' + up.count + ' 题）')
-          : '答错题将按 1/2/4/7/15 天自动排入复习队列';
+          ? ('下次 ' + App.formatDueDate(up.ts) + '（' + up.count + '题）')
+          : '艾宾浩斯自动排期';
       }
     }
 
-    // 4 个快捷入口计数
-    document.getElementById('qAll').textContent = st.total;
-    document.getElementById('qWrong').textContent = st.wrongNow;
-    document.getElementById('qFav').textContent = st.favCount;
-    document.getElementById('qGrad').textContent = st.gradCount;
+    // 知识点狂背本入口卡片
+    const kbCard = document.getElementById('kbBtn');
+    const kbSub = document.getElementById('kbSub');
+    const kbCnt = document.getElementById('kbCount');
+    if (kbCard && kbSub && kbCnt && App.KBUI && App.KBUI.summaryStats) {
+      const ks = App.KBUI.summaryStats();
+      kbCard.classList.toggle('has-kb', ks.total > 0);
+      kbCnt.textContent = String(ks.total);
+      if (ks.total > 0) {
+        const parts = [];
+        if (ks.tagCount > 0) parts.push(ks.tagCount + ' 考点');
+        if (ks.wrongLinked > 0) parts.push(ks.wrongLinked + ' 错题');
+        if (ks.starred > 0) parts.push(ks.starred + ' 星标');
+        kbSub.textContent = parts.length ? parts.join(' · ') : ('已沉淀 ' + ks.total + ' 条解析');
+      } else {
+        kbSub.textContent = 'AI 解析自动沉淀考点';
+      }
+    }
 
-    renderWeakness();
+    // 4 个快捷入口计数：全部题目按当前零级题库计数，错题本/收藏夹/已斩全局统一
+    const qAllCard = document.querySelector('.qcard[data-key="all"]');
+    if (qAllCard) {
+      const qtEl = qAllCard.querySelector('.qt');
+      if (qtEl) qtEl.textContent = activeBank === 'zhenti' ? '全部真题' : '全部模拟';
+    }
+    document.getElementById('qAll').textContent = curSt.total;
+    document.getElementById('qWrong').textContent = gSt.wrongNow;
+    document.getElementById('qFav').textContent = gSt.favCount;
+    document.getElementById('qGrad').textContent = gSt.gradCount;
 
-    // 每份试卷已做数 / 正确率统计
+    renderWeakness(activeBank);
+
+    // 每份试卷 / 真题章节已做数与正确率统计
     const pDone = {}, pJudged = {}, pOk = {}, pHasAns = {};
+    const zChDone = {}, zChJudged = {}, zChOk = {};
     const attempts = App.Store.mem.attempts;
     DATA.forEach(function (q) {
       const r = attempts[q.id];
-      if (r && r.locked) {
+      const locked = !!(r && r.locked);
+      if (locked) {
         pDone[q.paper] = (pDone[q.paper] || 0) + 1;
         if (r.ok === true) { pJudged[q.paper] = (pJudged[q.paper] || 0) + 1; pOk[q.paper] = (pOk[q.paper] || 0) + 1; }
         else if (r.ok === false) { pJudged[q.paper] = (pJudged[q.paper] || 0) + 1; }
+        if (App.isZhenti(q) && q.subject && q.ch) {
+          const zk = q.subject + '|' + q.ch;
+          zChDone[zk] = (zChDone[zk] || 0) + 1;
+          if (r.ok === true) { zChJudged[zk] = (zChJudged[zk] || 0) + 1; zChOk[zk] = (zChOk[zk] || 0) + 1; }
+          else if (r.ok === false) { zChJudged[zk] = (zChJudged[zk] || 0) + 1; }
+        }
       }
       if (App.effAnswer(q)) pHasAns[q.paper] = (pHasAns[q.paper] || 0) + 1;
     });
 
     const box = document.getElementById('homeSections');
     if (!box) return;
+
+    function renderZhentiSections(zMode) {
+      box.innerHTML = '';
+      const zt = (typeof ZHENTI_TREE !== 'undefined' && ZHENTI_TREE) ? ZHENTI_TREE : { byYear: {}, byChapter: {}, subjectOrder: [] };
+
+      if (zMode === 'year') {
+        const byYear = zt.byYear || {};
+        const names = Object.keys(byYear);
+        const grid = App.el('div', 'zt-year-grid');
+        names.forEach(function (name) {
+          const info = byYear[name];
+          const done = pDone[name] || 0;
+          const judged = pJudged[name] || 0;
+          const ok = pOk[name] || 0;
+          const pct = info.count ? (done > 0 ? Math.max(3, Math.min(100, Math.round(done / info.count * 100))) : 0) : 0;
+          const fin = done >= info.count && info.count > 0;
+          const card = App.el('button', 'zt-ycard' + (fin ? ' fin' : (done ? ' started' : '')));
+          card.type = 'button';
+          let accHtml = '';
+          if (judged >= 3) {
+            const acc = Math.round(ok / judged * 100);
+            accHtml = '<span class="acc ' + (acc >= 80 ? 'good' : acc < 60 ? 'low' : '') + '">' + acc + '%</span>';
+          }
+          card.innerHTML =
+            '<div class="zt-ytop"><span class="zt-yr">' + App.esc(String(info.year || '')) + '</span><span class="zt-ylbl">306真题</span>' + accHtml + '</div>' +
+            '<div class="zt-ymeta"><span class="n ' + (fin ? 'fin' : (done ? 'started' : '')) + '">' + done + ' / ' + info.count + ' 题</span></div>' +
+            '<span class="row-prog' + (fin ? ' fin' : '') + '"><i style="width:' + pct + '%"></i></span>';
+          card.onclick = function () { App.enterQuiz('paper:' + name); };
+          grid.appendChild(card);
+        });
+        box.appendChild(grid);
+        return;
+      }
+
+      // 按章节（与按年份同级的一级目录，生理/病理对齐基础强化班课次，生化/内/外/人文对齐狂背章节）
+      const subjOrder = zt.subjectOrder || Object.keys(zt.byChapter || {});
+      const byChapter = zt.byChapter || {};
+      subjOrder.forEach(function (sj) {
+        const chMap = byChapter[sj] || {};
+        const chNames = Object.keys(chMap);
+        if (!chNames.length) return;
+        let subTotal = 0, subDone = 0, subJudged = 0, subOk = 0;
+        chNames.forEach(function (ch) {
+          const zk = sj + '|' + ch;
+          subTotal += chMap[ch].count;
+          subDone += (zChDone[zk] || 0);
+          subJudged += (zChJudged[zk] || 0);
+          subOk += (zChOk[zk] || 0);
+        });
+
+        const sk = 'hzsub:' + sj;
+        const row = App.el('button', 'row' + (App.Store.treeOpenOf(sk, false) ? ' open' : ''));
+        const cls = (subDone >= subTotal && subTotal) ? 'fin' : subDone ? 'started' : '';
+        let accHtml = '';
+        if (subJudged >= 3) {
+          const acc = Math.round(subOk / subJudged * 100);
+          accHtml = '<span class="acc ' + (acc >= 80 ? 'good' : acc < 60 ? 'low' : '') + '">' + acc + '%</span>';
+        }
+        const pct = subTotal ? (subDone > 0 ? Math.max(2, Math.min(100, Math.round(subDone / subTotal * 100))) : 0) : 0;
+        const progCls = (subDone >= subTotal && subTotal) ? ' fin' : '';
+        row.innerHTML = '<span class="nm">' + App.esc(sj) + accHtml + '</span>' +
+          '<span class="n ' + cls + '">' + subDone + ' / ' + subTotal + '</span>' +
+          '<span class="arw">' + ico('chevronRight', 15, '›') + '</span>' +
+          '<span class="row-prog' + progCls + '"><i style="width:' + pct + '%"></i></span>';
+        row.onclick = function () { App.Store.setTreeOpen(sk, row.classList.toggle('open')); };
+        box.appendChild(row);
+
+        const subBox = App.el('div', 'hsub-body');
+        if (chNames.length > 1) {
+          const allBtn = App.el('button', 'hp all',
+            '<span>刷本科 20 年全部真题</span><span class="n">' + subDone + ' / ' + subTotal + '</span>');
+          allBtn.onclick = function () { App.enterQuiz('zsubj:' + sj); };
+          subBox.appendChild(allBtn);
+        }
+        chNames.forEach(function (ch) {
+          const info = chMap[ch];
+          const zk = sj + '|' + ch;
+          const done = zChDone[zk] || 0;
+          const c2 = (done >= info.count && info.count) ? 'fin' : done ? 'started' : '';
+          const b = App.el('button', 'hp');
+          b.innerHTML = '<span class="pt">' + App.esc(ch) + '</span>' +
+            '<span class="n ' + c2 + '">' + done + ' / ' + info.count + '</span>';
+          b.title = sj + ' · ' + ch;
+          b.onclick = function () { App.enterQuiz('zch:' + zk); };
+          subBox.appendChild(b);
+        });
+        box.appendChild(subBox);
+      });
+    }
 
     function renderSections(activeTab) {
       box.innerHTML = '';
@@ -233,30 +413,54 @@
     }
 
     const tabsEl = document.getElementById('homeCatTabs');
-    const activeTab = getActiveCatTab();
-    if (tabsEl) {
-      tabsEl.innerHTML = '';
-      CAT_TABS.forEach(function (tab) {
-        const isOn = tab.id === activeTab.id;
-        const btn = App.el('button', 'cat-tab' + (isOn ? ' on' : ''), App.esc(tab.label));
-        btn.type = 'button';
-        btn.setAttribute('role', 'tab');
-        btn.setAttribute('aria-selected', isOn ? 'true' : 'false');
-        btn.dataset.cat = tab.id;
-        btn.onclick = function () {
-          App.Store.setTreeOpen('hcatTab', tab.id);
-          tabsEl.querySelectorAll('.cat-tab').forEach(function (x) {
-            const on = x === btn;
-            x.classList.toggle('on', on);
-            x.setAttribute('aria-selected', on ? 'true' : 'false');
-          });
-          renderSections(tab);
-        };
-        tabsEl.appendChild(btn);
-      });
+    if (activeBank === 'zhenti') {
+      const zMode = getActiveZhentiMode();
+      if (tabsEl) {
+        tabsEl.innerHTML = '';
+        ZHENTI_MODES.forEach(function (m) {
+          const isOn = m.id === zMode;
+          const btn = App.el('button', 'cat-tab' + (isOn ? ' on' : ''), App.esc(m.label));
+          btn.type = 'button';
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+          btn.onclick = function () {
+            App.Store.setTreeOpen('hzmode', m.id);
+            tabsEl.querySelectorAll('.cat-tab').forEach(function (x) {
+              const on = x === btn;
+              x.classList.toggle('on', on);
+              x.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            renderZhentiSections(m.id);
+          };
+          tabsEl.appendChild(btn);
+        });
+      }
+      renderZhentiSections(zMode);
+    } else {
+      const activeTab = getActiveCatTab();
+      if (tabsEl) {
+        tabsEl.innerHTML = '';
+        CAT_TABS.forEach(function (tab) {
+          const isOn = tab.id === activeTab.id;
+          const btn = App.el('button', 'cat-tab' + (isOn ? ' on' : ''), App.esc(tab.label));
+          btn.type = 'button';
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', isOn ? 'true' : 'false');
+          btn.dataset.cat = tab.id;
+          btn.onclick = function () {
+            App.Store.setTreeOpen('hcatTab', tab.id);
+            tabsEl.querySelectorAll('.cat-tab').forEach(function (x) {
+              const on = x === btn;
+              x.classList.toggle('on', on);
+              x.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+            renderSections(tab);
+          };
+          tabsEl.appendChild(btn);
+        });
+      }
+      renderSections(activeTab);
     }
-
-    renderSections(activeTab);
     if (App.Changelog) App.Changelog.refreshUnreadDot();
   }
 
@@ -368,6 +572,36 @@
     rAi.appendChild(aiRow);
     body.appendChild(rAi);
 
+    // 4.1 DeepSeek 模型选择
+    const rAiModel = App.el('div', 'pref-row');
+    rAiModel.innerHTML = '<div><div class="pref-label">DeepSeek 解析模型</div><div class="pref-desc">标准快答速度快成本低；R1 推理适合疑难病例深挖</div></div>';
+    const curModel = (App.AI && App.AI.getModel) ? App.AI.getModel() : 'deepseek-chat';
+    const segModel = App.el('div', 'seg');
+    [['deepseek-chat', '标准快答'], ['deepseek-reasoner', 'R1 推理']].forEach(function (pair) {
+      const b = App.el('button', curModel === pair[0] ? 'on' : '', pair[1]);
+      b.onclick = function () {
+        if (App.AI && App.AI.setModel) App.AI.setModel(pair[0]);
+        else App.Store.setPref({ aiModel: pair[0] });
+        segModel.querySelectorAll('button').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+      };
+      segModel.appendChild(b);
+    });
+    rAiModel.appendChild(segModel);
+    body.appendChild(rAiModel);
+
+    // 4.2 自动展开已缓存的 AI 解析
+    const rAiAuto = App.el('div', 'pref-row');
+    rAiAuto.innerHTML = '<div><div class="pref-label">自动展开已缓存 AI 解析</div><div class="pref-desc">背题模式或判错后自动显示已有缓存（零费用，未缓存绝不自动请求）</div></div>';
+    const swAiAuto = App.el('button', 'sw' + (prefs.aiAutoOpen !== false ? ' on' : ''));
+    swAiAuto.onclick = function () {
+      const nextVal = !(App.Store.mem.prefs.aiAutoOpen !== false);
+      App.Store.setPref({ aiAutoOpen: nextVal });
+      swAiAuto.classList.toggle('on', nextVal);
+    };
+    rAiAuto.appendChild(swAiAuto);
+    body.appendChild(rAiAuto);
+
     // 4.5 多端云同步（手机 / 平板）
     const rSync = App.el('div', 'pref-row');
     rSync.innerHTML = '<div><div class="pref-label">多端云同步（手机/平板）</div><div class="pref-desc" id="prefSyncStatus"></div></div>';
@@ -377,6 +611,25 @@
     };
     rSync.appendChild(syncMgrBtn);
     body.appendChild(rSync);
+
+    // 4.6 本机 JSON 备份（导出 / 导入合并）
+    const rBackup = App.el('div', 'pref-row pref-row-col');
+    rBackup.innerHTML = '<div><div class="pref-label">本机 JSON 备份</div><div class="pref-desc" id="prefBackupTip">导出做题记录、错题与笔记，或导入旧备份按时间戳智能合并</div></div>';
+    const backupBtns = App.el('div', 'pref-backup-acts');
+    const expBtn = App.el('button', 'btn sm', '导出做题记录');
+    expBtn.id = 'prefExpBtn';
+    expBtn.onclick = function () {
+      if (App.exportData) App.exportData();
+    };
+    const impBtn = App.el('button', 'btn sm', '导入并合并记录');
+    impBtn.id = 'prefImpBtn';
+    impBtn.onclick = function () {
+      if (App.triggerImport) App.triggerImport();
+    };
+    backupBtns.appendChild(expBtn);
+    backupBtns.appendChild(impBtn);
+    rBackup.appendChild(backupBtns);
+    body.appendChild(rBackup);
 
     // 4.8 软件版本与更新
     const rUpd = App.el('div', 'pref-row');

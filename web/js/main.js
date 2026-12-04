@@ -17,7 +17,7 @@
     const icoName = THEME_ICONS[mode] || 'sun';
     const title = '切换主题（当前：' + (THEME_LABELS[mode] || '浅色模式') + '）';
     const svg = App.ico ? App.ico(icoName, 19) : '';
-    ['themeBtn', 'homeTheme'].forEach(function (id) {
+    ['themeBtn', 'homeTheme', 'kbThemeBtn'].forEach(function (id) {
       const btn = document.getElementById(id);
       if (!btn) return;
       if (svg) btn.innerHTML = svg;
@@ -71,9 +71,12 @@
     try { sessionStorage.setItem(VIEW_KEY, 'home'); } catch (e) {}
     App.SRS.clearUndoBar();
     if (App.Draft) App.Draft.onLeaveQuiz();
+    if (App.Pool && App.Pool.clearReturn) App.Pool.clearReturn();
     App.closeDrawers();
     document.getElementById('homeView').style.display = '';
     document.getElementById('app').classList.add('hide');
+    const kbv = document.getElementById('kbView');
+    if (kbv) kbv.classList.add('hide');
     App.HomeUI.render();
     document.getElementById('homeView').scrollTop = 0;
     if (App.Sync) App.Sync.onReturnHome();
@@ -82,15 +85,147 @@
   App.showQuiz = function () {
     try { sessionStorage.setItem(VIEW_KEY, 'quiz'); } catch (e) {}
     document.getElementById('homeView').style.display = 'none';
+    const kbv = document.getElementById('kbView');
+    if (kbv) kbv.classList.add('hide');
     document.getElementById('app').classList.remove('hide');
     if (App.Draft) App.Draft.syncLayout();
   };
 
+  App.showKB = function () {
+    try { sessionStorage.setItem(VIEW_KEY, 'kb'); } catch (e) {}
+    App.SRS.clearUndoBar();
+    if (App.Draft) App.Draft.onLeaveQuiz();
+    App.closeDrawers();
+    document.getElementById('homeView').style.display = 'none';
+    document.getElementById('app').classList.add('hide');
+    const kbv = document.getElementById('kbView');
+    if (kbv) {
+      kbv.classList.remove('hide');
+      if (App.KBUI) App.KBUI.render();
+      kbv.scrollTop = 0;
+    }
+  };
+
+  function captureQuizReturnSnapshot() {
+    const S = App.Pool.state;
+    let label = '原进度';
+    if (S.mode === 'due') label = '待复习';
+    else if (S.mode === 'wrong') label = '错题本';
+    else if (S.mode === 'fav') label = '收藏夹';
+    else if (S.mode === 'graduated') label = '已斩错题';
+    else if (S.mode === 'topic' && S.topic) label = S.topic.label || '上个专题';
+    else if (S.mode === 'search') label = '搜索结果';
+    else label = App.Pool.keyLabel(S.filterKey).slice(0, 10) || '原章节';
+    return {
+      view: 'quiz',
+      label: label,
+      mode: S.mode,
+      filterKey: S.filterKey,
+      reviewSubj: S.reviewSubj,
+      reviewBank: S.reviewBank,
+      keyword: S.keyword,
+      idx: S.idx,
+      curId: S.cur ? S.cur.id : '',
+      topic: S.topic ? Object.assign({}, S.topic, { ids: (S.topic.ids || []).slice(), tags: (S.topic.tags || []).slice() }) : null,
+    };
+  }
+
+  App.enterTopicDrill = function (cfg) {
+    if (!cfg || !Array.isArray(cfg.ids) || !cfg.ids.length) return;
+    if (cfg.fromView === 'kb') {
+      App.Pool.pushReturn({ view: 'kb', label: '狂背本' });
+    } else if (cfg.fromView === 'home') {
+      App.Pool.pushReturn({ view: 'home', label: '首页' });
+    } else {
+      App.Pool.pushReturn(captureQuizReturnSnapshot());
+    }
+    const S = App.Pool.state;
+    S.mode = 'topic';
+    S.topic = {
+      label: cfg.label || '同考点专题',
+      tags: Array.isArray(cfg.tags) ? cfg.tags.slice() : [],
+      ids: cfg.ids.slice(),
+      filter: 'all',
+      sourceQid: cfg.sourceQid || '',
+    };
+    App.Pool.build(true);
+    App.CardUI.invalidate();
+    App.QuizUI.renderTree();
+    App.QuizUI.render();
+    App.showQuiz();
+    const m = document.getElementById('quizMain');
+    if (m) m.scrollTop = 0;
+    App.toast('已进入「' + S.topic.label + '」专题（' + S.pool.length + ' 题）');
+  };
+
+  App.enterSingleQuestion = function (qid, fromLabel, fromView) {
+    const q = App.Pool.byId[qid];
+    if (!q) return;
+    if (fromView === 'kb') {
+      App.Pool.pushReturn({ view: 'kb', label: fromLabel || '狂背本' });
+    } else {
+      App.Pool.pushReturn(captureQuizReturnSnapshot());
+    }
+    const S = App.Pool.state;
+    S.mode = 'normal';
+    S.filterKey = 'paper:' + q.paper;
+    App.Pool.build(true);
+    const foundIdx = S.pool.findIndex(function (x) { return x.id === qid; });
+    if (foundIdx >= 0) S.idx = foundIdx;
+    App.CardUI.invalidate();
+    App.QuizUI.renderTree();
+    App.QuizUI.render();
+    App.showQuiz();
+    if (App.AI && App.AI.hasCache(qid)) App.AI.openCached(q);
+    const m = document.getElementById('quizMain');
+    if (m) m.scrollTop = 0;
+  };
+
+  App.popReturnContext = function () {
+    const snap = App.Pool.popReturn();
+    if (!snap) {
+      App.showHome();
+      return;
+    }
+    if (snap.view === 'kb') {
+      App.showKB();
+      return;
+    }
+    if (snap.view === 'home') {
+      App.showHome();
+      return;
+    }
+    const S = App.Pool.state;
+    S.mode = snap.mode || 'normal';
+    S.filterKey = snap.filterKey || 'all';
+    S.reviewSubj = snap.reviewSubj || 'all';
+    S.reviewBank = snap.reviewBank || 'all';
+    S.keyword = snap.keyword || '';
+    S.topic = snap.topic || null;
+    App.Pool.build(true);
+    if (snap.curId) {
+      const idxById = S.pool.findIndex(function (x) { return x.id === snap.curId; });
+      S.idx = idxById >= 0 ? idxById : Math.min(snap.idx || 0, Math.max(0, S.pool.length - 1));
+    } else {
+      S.idx = Math.min(snap.idx || 0, Math.max(0, S.pool.length - 1));
+    }
+    App.CardUI.invalidate();
+    App.QuizUI.renderTree();
+    App.QuizUI.render();
+    App.showQuiz();
+    const m = document.getElementById('quizMain');
+    if (m) m.scrollTop = 0;
+  };
+
   App.enterQuiz = function (key) {
     const S = App.Pool.state;
+    if (App.Pool.clearReturn) App.Pool.clearReturn();
     S.mode = 'normal';
     S.filterKey = key;
     App.Store.setMeta('lastKey', key);
+    const isZtKey = key === 'bank:zhenti' || key.startsWith('zch:') || key.startsWith('zsubj:') ||
+      (key.startsWith('paper:') && App.Pool.paperMeta[key.slice(6)] && App.Pool.paperMeta[key.slice(6)].bk === 'z');
+    App.Store.setTreeOpen(isZtKey ? 'lastKeyZhenti' : 'lastKeyMock', key);
     App.Pool.build(false);
     App.CardUI.invalidate();
     App.QuizUI.renderTree();
@@ -102,10 +237,12 @@
 
   App.enterMode = function (mode) {
     const S = App.Pool.state;
+    if (App.Pool.clearReturn) App.Pool.clearReturn();
     App.QuizUI.clearSession();
     S.mode = mode;
     S.filterKey = 'all';
     S.reviewSubj = 'all';
+    S.reviewBank = 'all';
     App.Pool.build(true);
     App.CardUI.invalidate();
     App.QuizUI.renderTree();
@@ -116,6 +253,13 @@
   };
 
   /* ---------- 记录导出 / 导入 ---------- */
+  function setBackupTip(msg) {
+    const tip = document.getElementById('dataTip');
+    if (tip) tip.textContent = msg;
+    const prefTip = document.getElementById('prefBackupTip');
+    if (prefTip) prefTip.textContent = msg;
+  }
+
   function exportData() {
     const payload = App.Store.exportPayload();
     const d = new Date();
@@ -124,13 +268,10 @@
 
     if (window.AndroidBridge && AndroidBridge.saveBackup) {
       const path = AndroidBridge.saveBackup(json);
-      const tip = document.getElementById('dataTip');
-      if (path) {
-        tip.textContent = '已保存到 ' + path;
-        if (AndroidBridge.toast) AndroidBridge.toast('备份已保存到 ' + path);
-      } else {
-        tip.textContent = '保存失败，请检查存储权限';
-      }
+      const msg = path ? ('已保存到 ' + path) : '保存失败，请检查存储权限';
+      setBackupTip(msg);
+      if (path && AndroidBridge.toast) AndroidBridge.toast('备份已保存到 ' + path);
+      else App.toast(msg, path ? 2400 : 3000);
       return;
     }
 
@@ -144,8 +285,13 @@
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
     const cnt = Object.keys(App.Store.mem.attempts).length;
-    document.getElementById('dataTip').textContent = '已导出 v2 备份（含 ' + cnt + ' 条作答、错题档案与笔记）';
+    setBackupTip('已导出 v2 备份（含 ' + cnt + ' 条作答、错题档案与笔记）');
     App.toast('备份文件已下载');
+  }
+
+  function triggerImport() {
+    const impFile = document.getElementById('impFile');
+    if (impFile) impFile.click();
   }
 
   function importData(file) {
@@ -172,13 +318,16 @@
           body: '<div style="font-size:13.5px;line-height:1.8">' + lines.map(App.esc).join('<br>') + '</div>',
           buttons: [{ label: '知道了', cls: 'pri sm', onClick: function () { App.Modal.close(); } }],
         });
-        document.getElementById('dataTip').textContent = '导入成功，双端记录已按时间戳合并';
+        setBackupTip('导入成功，双端记录已按时间戳合并');
       } catch (err) {
         App.toast('导入失败：' + err.message, 3200);
       }
     };
     rd.readAsText(file);
   }
+
+  App.exportData = exportData;
+  App.triggerImport = triggerImport;
 
   /* ---------- 事件装配 ---------- */
   function bindEvents() {
@@ -198,25 +347,43 @@
 
     document.getElementById('homeBtn').onclick = App.showHome;
     document.getElementById('contBtn').onclick = function () {
-      const k = (App.Store.mem.lastKey && App.Pool.countForKey(App.Store.mem.lastKey)) ? App.Store.mem.lastKey : 'all';
+      const ds = this.dataset && this.dataset.lastKey;
+      const k = (ds && App.Pool.countForKey(ds)) ? ds : ((App.Store.mem.lastKey && App.Pool.countForKey(App.Store.mem.lastKey)) ? App.Store.mem.lastKey : 'bank:mock');
       App.enterQuiz(k);
     };
     document.getElementById('dueBtn').onclick = function () { App.enterMode('due'); };
+    const kbBtn = document.getElementById('kbBtn');
+    if (kbBtn) kbBtn.onclick = App.showKB;
+    const kbBackBtn = document.getElementById('kbBackBtn');
+    if (kbBackBtn) kbBackBtn.onclick = App.showHome;
+    const kbClozeBtn = document.getElementById('kbClozeBtn');
+    if (kbClozeBtn) kbClozeBtn.onclick = function () { if (App.KBUI) App.KBUI.toggleCloze(); };
+    const kbThemeBtn = document.getElementById('kbThemeBtn');
+    if (kbThemeBtn) kbThemeBtn.onclick = toggleTheme;
 
     document.querySelectorAll('.qcard').forEach(function (b) {
       b.onclick = function () {
         const k = b.dataset.key;
-        if (k === 'all') App.enterQuiz('all');
-        else App.enterMode(k);
+        if (k === 'all') {
+          const curBank = App.Store.treeOpenOf('hbank', 'mock') === 'zhenti' ? 'bank:zhenti' : 'bank:mock';
+          App.enterQuiz(curBank);
+        } else {
+          App.enterMode(k);
+        }
       };
     });
 
-    document.getElementById('expBtn').onclick = exportData;
-    document.getElementById('impBtn').onclick = function () { document.getElementById('impFile').click(); };
-    document.getElementById('impFile').onchange = function (e) {
-      importData(e.target.files && e.target.files[0]);
-      e.target.value = '';
-    };
+    const expBtn = document.getElementById('expBtn');
+    if (expBtn) expBtn.onclick = exportData;
+    const impBtn = document.getElementById('impBtn');
+    if (impBtn) impBtn.onclick = triggerImport;
+    const impFile = document.getElementById('impFile');
+    if (impFile) {
+      impFile.onchange = function (e) {
+        importData(e.target.files && e.target.files[0]);
+        e.target.value = '';
+      };
+    }
 
     document.getElementById('menuBtn').onclick = function () {
       document.getElementById('sidebar').classList.toggle('open');
@@ -357,8 +524,17 @@
       App.closeDrawers();
       return 'handled';
     }
+    const kbv = document.getElementById('kbView');
+    if (kbv && !kbv.classList.contains('hide')) {
+      App.showHome();
+      return 'handled';
+    }
     const app = document.getElementById('app');
     if (app && !app.classList.contains('hide')) {
+      if (App.Pool && App.Pool.peekReturn && App.Pool.peekReturn()) {
+        App.popReturnContext();
+        return 'handled';
+      }
       App.showHome();
       return 'handled';
     }
@@ -395,6 +571,8 @@
       App.CardUI.render(false);
       document.getElementById('homeView').style.display = 'none';
       document.getElementById('app').classList.remove('hide');
+    } else if (v === 'kb') {
+      App.showKB();
     } else {
       App.showHome();
     }

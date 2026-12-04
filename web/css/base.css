@@ -40,7 +40,7 @@ body{
 }
 /* 仅导航/按钮禁选，题干、选项、解析均允许划词复制医学术语 */
 button,header,.navbar,.grphead,.sec-head,#cardPanel{-webkit-user-select:none;user-select:none}
-.stem,.case-body,.opt .t,.exp-body,.verdict,.ai-inline,input,textarea{-webkit-user-select:text;user-select:text}
+.stem,.case-body,.opt .t,.exp-body,.verdict,.ai-inline,.kb-card,input,textarea{-webkit-user-select:text;user-select:text}
 
 button{font:inherit;color:inherit;cursor:pointer;border:none;background:none}
 input,textarea{font:inherit;color:inherit}

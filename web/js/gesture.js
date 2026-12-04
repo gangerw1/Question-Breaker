@@ -91,8 +91,8 @@
     let sx = 0, sy = 0, st = 0, tracking = false, moved = false;
     let suppressClickUntil = 0;
 
-    // 不再屏蔽 .opt 选项按钮，仅屏蔽文本输入区域
-    const BLOCK = 'input,textarea,select,.note-ta';
+    // 不再屏蔽 .opt 选项按钮，仅屏蔽文本输入区域与可横向滚动的胶囊条
+    const BLOCK = 'input,textarea,select,.note-ta,.ai-tag-row,.ai-deep-chips,.rb-subjs';
 
     function canSwipe() {
       const app = document.getElementById('app');

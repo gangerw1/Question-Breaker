@@ -178,6 +178,33 @@
     top.appendChild(ctrls);
     bar.appendChild(top);
 
+    // 来源筛选条（模拟题 / 历年真题，当两种来源同时存在或已筛选时展示）
+    const bankInfo = App.Pool.reviewBanks ? App.Pool.reviewBanks(S.mode) : { total: 0, mock: 0, zhenti: 0 };
+    if ((bankInfo.mock > 0 && bankInfo.zhenti > 0) || (S.reviewBank && S.reviewBank !== 'all')) {
+      const brow = App.el('div', 'rb-subjs rb-banks');
+      [
+        ['all', '全部来源', bankInfo.total],
+        ['mock', '模拟题', bankInfo.mock],
+        ['zhenti', '历年真题', bankInfo.zhenti],
+      ].forEach(function (pair) {
+        const bk = pair[0], lbl = pair[1], cnt = pair[2];
+        if (bk !== 'all' && cnt === 0 && S.reviewBank !== bk) return;
+        const active = (S.reviewBank || 'all') === bk;
+        const c = App.el('button', 'rb-chip' + (active ? ' on' : ''), lbl + ' <span class="n">' + cnt + '</span>');
+        c.type = 'button';
+        c.onclick = function () {
+          if ((S.reviewBank || 'all') === bk) return;
+          S.reviewBank = bk;
+          S.reviewSubj = 'all';
+          App.Pool.build(true);
+          App.CardUI.invalidate();
+          QuizUI.render();
+        };
+        brow.appendChild(c);
+      });
+      bar.appendChild(brow);
+    }
+
     // 科目筛选条（存在 2 个及以上科目时展示）
     const subjInfo = App.Pool.reviewSubjects(S.mode);
     if (subjInfo.list.length > 1 || (S.reviewSubj && S.reviewSubj !== 'all')) {
@@ -211,6 +238,140 @@
       bar.appendChild(row);
     }
 
+    return bar;
+  }
+
+  function renderBankFilterBar() {
+    const S = App.Pool.state;
+    if (S.mode !== 'fav' && S.mode !== 'graduated') return null;
+    const bankInfo = App.Pool.reviewBanks ? App.Pool.reviewBanks(S.mode) : { total: 0, mock: 0, zhenti: 0 };
+    if (!((bankInfo.mock > 0 && bankInfo.zhenti > 0) || (S.reviewBank && S.reviewBank !== 'all'))) return null;
+    const bar = App.el('div', 'review-bar');
+    const top = App.el('div', 'rb-top');
+    const left = App.el('div', 'rb-info');
+    left.appendChild(App.el('span', 'rb-title', S.mode === 'fav' ? '收藏夹' : '已斩错题'));
+    left.appendChild(App.el('span', 'rb-prog', '共 ' + S.pool.length + ' 题'));
+    top.appendChild(left);
+    bar.appendChild(top);
+    const brow = App.el('div', 'rb-subjs rb-banks');
+    [
+      ['all', '全部来源', bankInfo.total],
+      ['mock', '模拟题', bankInfo.mock],
+      ['zhenti', '历年真题', bankInfo.zhenti],
+    ].forEach(function (pair) {
+      const bk = pair[0], lbl = pair[1], cnt = pair[2];
+      if (bk !== 'all' && cnt === 0 && S.reviewBank !== bk) return;
+      const active = (S.reviewBank || 'all') === bk;
+      const c = App.el('button', 'rb-chip' + (active ? ' on' : ''), lbl + ' <span class="n">' + cnt + '</span>');
+      c.type = 'button';
+      c.onclick = function () {
+        if ((S.reviewBank || 'all') === bk) return;
+        S.reviewBank = bk;
+        App.Pool.build(true);
+        App.CardUI.invalidate();
+        QuizUI.render();
+      };
+      brow.appendChild(c);
+    });
+    bar.appendChild(brow);
+    return bar;
+  }
+
+  function renderTopicBar() {
+    const S = App.Pool.state;
+    const ret = App.Pool.peekReturn ? App.Pool.peekReturn() : null;
+    if (S.mode !== 'topic' && !ret) return null;
+
+    const bar = App.el('div', 'topic-bar');
+    const top = App.el('div', 'tb-top');
+    const left = App.el('div', 'tb-info');
+
+    if (S.mode === 'topic' && S.topic) {
+      left.appendChild(App.el('span', 'tb-badge', '同考点连刷'));
+      left.appendChild(App.el('span', 'tb-title', App.esc(S.topic.label || '专题练习')));
+    } else if (ret) {
+      left.appendChild(App.el('span', 'tb-badge', '来源跳转'));
+      left.appendChild(App.el('span', 'tb-title', '查看关联原题'));
+    }
+    top.appendChild(left);
+
+    if (ret && App.popReturnContext) {
+      const backBtn = App.el('button', 'tb-back', '← 返回' + App.esc(ret.label || '原进度'));
+      backBtn.type = 'button';
+      backBtn.onclick = function () { App.popReturnContext(); };
+      top.appendChild(backBtn);
+    }
+    bar.appendChild(top);
+
+    if (S.mode === 'topic' && S.topic && Array.isArray(S.topic.ids)) {
+      const allIds = S.topic.ids;
+      let wrongCnt = 0, todoCnt = 0;
+      const mastery = App.Store.mem.mastery;
+      const attempts = App.Store.mem.attempts;
+      for (let i = 0; i < allIds.length; i++) {
+        const id = allIds[i];
+        if (mastery[id] && mastery[id].inWrongBook) wrongCnt++;
+        if (!(attempts[id] && attempts[id].locked)) todoCnt++;
+      }
+      const curF = S.topic.filter || 'all';
+      const row = App.el('div', 'rb-subjs');
+      [
+        ['all', '全部', allIds.length],
+        ['wrong', '错题', wrongCnt],
+        ['todo', '未做', todoCnt],
+      ].forEach(function (item) {
+        const fk = item[0], lbl = item[1], cnt = item[2];
+        if (fk !== 'all' && cnt === 0) return;
+        const c = App.el('button', 'rb-chip' + (curF === fk ? ' on' : ''), lbl + ' <span class="n">' + cnt + '</span>');
+        c.type = 'button';
+        c.onclick = function () {
+          if ((S.topic.filter || 'all') === fk) return;
+          S.topic.filter = fk;
+          App.Pool.build(true);
+          App.CardUI.invalidate();
+          QuizUI.render();
+        };
+        row.appendChild(c);
+      });
+      bar.appendChild(row);
+    }
+
+    return bar;
+  }
+
+  function renderBankFilterBar() {
+    const S = App.Pool.state;
+    if (S.mode !== 'fav' && S.mode !== 'graduated') return null;
+    const bankInfo = App.Pool.reviewBanks ? App.Pool.reviewBanks(S.mode) : { total: 0, mock: 0, zhenti: 0 };
+    if (!((bankInfo.mock > 0 && bankInfo.zhenti > 0) || (S.reviewBank && S.reviewBank !== 'all'))) return null;
+    const bar = App.el('div', 'review-bar');
+    const top = App.el('div', 'rb-top');
+    const left = App.el('div', 'rb-info');
+    left.appendChild(App.el('span', 'rb-title', S.mode === 'fav' ? '收藏夹' : '已斩错题'));
+    left.appendChild(App.el('span', 'rb-prog', '共 ' + S.pool.length + ' 题'));
+    top.appendChild(left);
+    bar.appendChild(top);
+    const brow = App.el('div', 'rb-subjs rb-banks');
+    [
+      ['all', '全部来源', bankInfo.total],
+      ['mock', '模拟题', bankInfo.mock],
+      ['zhenti', '历年真题', bankInfo.zhenti],
+    ].forEach(function (pair) {
+      const bk = pair[0], lbl = pair[1], cnt = pair[2];
+      if (bk !== 'all' && cnt === 0 && S.reviewBank !== bk) return;
+      const active = (S.reviewBank || 'all') === bk;
+      const c = App.el('button', 'rb-chip' + (active ? ' on' : ''), lbl + ' <span class="n">' + cnt + '</span>');
+      c.type = 'button';
+      c.onclick = function () {
+        if ((S.reviewBank || 'all') === bk) return;
+        S.reviewBank = bk;
+        App.Pool.build(true);
+        App.CardUI.invalidate();
+        QuizUI.render();
+      };
+      brow.appendChild(c);
+    });
+    bar.appendChild(brow);
     return bar;
   }
 
@@ -266,9 +427,11 @@
       );
       d.onclick = function () {
         _sessionAnswered.clear();
+        if (App.Pool.clearReturn) App.Pool.clearReturn();
         S.mode = m;
         S.filterKey = 'all';
         S.reviewSubj = 'all';
+        S.reviewBank = 'all';
         App.Pool.build(m !== 'normal');
         App.CardUI.invalidate();
         renderTree();
@@ -277,10 +440,44 @@
       };
       qb.appendChild(d);
     });
+    const kbCnt = Object.keys(App.Store.mem.aiCache || {}).filter(function (id) {
+      return !!(App.Pool.byId[id] && App.Store.mem.aiCache[id] && App.Store.mem.aiCache[id].text);
+    }).length;
+    const kbLeaf = App.el(
+      'div',
+      'leaf',
+      '<span class="dot"></span><span>知识点狂背本</span><span class="n">' + kbCnt + '</span>'
+    );
+    kbLeaf.onclick = function () {
+      App.closeDrawers();
+      if (App.showKB) App.showKB();
+    };
+    qb.appendChild(kbLeaf);
     quick.appendChild(qb);
     nav.appendChild(quick);
 
-    // 严格按照 TREE 顺序展示，不再在前端重复硬编码排序表
+    function openTreeKey(key, isZt) {
+      if (App.Pool.clearReturn) App.Pool.clearReturn();
+      S.mode = 'normal';
+      S.filterKey = key;
+      App.Store.setMeta('lastKey', key);
+      App.Store.setTreeOpen(isZt ? 'lastKeyZhenti' : 'lastKeyMock', key);
+      App.Pool.build(false);
+      App.CardUI.invalidate();
+      renderTree();
+      QuizUI.render();
+      App.closeDrawers();
+    }
+
+    // 零级目录一：模拟题库
+    const mockRoot = App.el('div', 'grp grp-root');
+    const mockSt = App.Pool.bankStats('mock');
+    if (App.Store.treeOpenOf('root:mock', true)) mockRoot.classList.add('open');
+    const mockHead = App.el('div', 'grphead grphead-root', '<span class="arw">▶</span>模拟题库<span class="cnt">' + mockSt.total + '</span>');
+    mockHead.onclick = function () { App.Store.setTreeOpen('root:mock', mockRoot.classList.toggle('open')); };
+    mockRoot.appendChild(mockHead);
+    const mockBody = App.el('div', 'grpbody');
+
     Object.keys(TREE).forEach(function (cat) {
       const papers = TREE[cat];
       const g = App.el('div', 'grp');
@@ -288,8 +485,8 @@
       const head = App.el('div', 'grphead', '<span class="arw">▶</span>' + App.esc(cat) + '<span class="cnt">' + total + '</span>');
       const body = App.el('div', 'grpbody');
       const catKey = 'cat:' + cat;
-      if (App.Store.treeOpenOf(catKey, true)) g.classList.add('open');
-      head.onclick = function () { App.Store.setTreeOpen(catKey, g.classList.toggle('open')); };
+      if (App.Store.treeOpenOf(catKey, false)) g.classList.add('open');
+      head.onclick = function (e) { e.stopPropagation(); App.Store.setTreeOpen(catKey, g.classList.toggle('open')); };
       g.appendChild(head);
 
       const subjOrder = [];
@@ -332,16 +529,7 @@
             '<span class="dot"></span><span>' + App.esc(App.shorten(name)) + '</span><span class="n">' + badge + '</span>'
           );
           if (!myAnsCnt) d.style.opacity = '.65';
-          d.onclick = function () {
-            S.mode = 'normal';
-            S.filterKey = key;
-            App.Store.setMeta('lastKey', key);
-            App.Pool.build(false);
-            App.CardUI.invalidate();
-            renderTree();
-            QuizUI.render();
-            App.closeDrawers();
-          };
+          d.onclick = function () { openTreeKey(key, false); };
           subBody.appendChild(d);
         });
         sub.appendChild(subHead);
@@ -350,8 +538,79 @@
       });
 
       g.appendChild(body);
-      nav.appendChild(g);
+      mockBody.appendChild(g);
     });
+    mockRoot.appendChild(mockBody);
+    nav.appendChild(mockRoot);
+
+    // 零级目录二：历年真题（2007–2026），下设同级一级目录「按年份」与「按章节」
+    const zt = (typeof ZHENTI_TREE !== 'undefined' && ZHENTI_TREE) ? ZHENTI_TREE : { byYear: {}, byChapter: {}, subjectOrder: [] };
+    const ztSt = App.Pool.bankStats('zhenti');
+    if (ztSt.total > 0) {
+      const ztRoot = App.el('div', 'grp grp-root');
+      if (App.Store.treeOpenOf('root:zhenti', true)) ztRoot.classList.add('open');
+      const ztHead = App.el('div', 'grphead grphead-root', '<span class="arw">▶</span>历年真题（2007–2026）<span class="cnt">' + ztSt.total + '</span>');
+      ztHead.onclick = function () { App.Store.setTreeOpen('root:zhenti', ztRoot.classList.toggle('open')); };
+      ztRoot.appendChild(ztHead);
+      const ztBody = App.el('div', 'grpbody');
+
+      // 一级目录 1：按年份
+      const yrGrp = App.el('div', 'grp');
+      if (App.Store.treeOpenOf('zt:byYear', false)) yrGrp.classList.add('open');
+      const yrHead = App.el('div', 'grphead', '<span class="arw">▶</span>按年份<span class="cnt">' + Object.keys(zt.byYear || {}).length + ' 卷</span>');
+      yrHead.onclick = function (e) { e.stopPropagation(); App.Store.setTreeOpen('zt:byYear', yrGrp.classList.toggle('open')); };
+      yrGrp.appendChild(yrHead);
+      const yrBody = App.el('div', 'grpbody');
+      Object.keys(zt.byYear || {}).forEach(function (name) {
+        const info = zt.byYear[name];
+        const key = 'paper:' + name;
+        const active = S.filterKey === key && S.mode === 'normal';
+        const d = App.el('div', 'leaf' + (active ? ' on' : ''),
+          '<span class="dot"></span><span>' + App.esc(name) + '</span><span class="n">' + info.count + '</span>');
+        d.onclick = function () { openTreeKey(key, true); };
+        yrBody.appendChild(d);
+      });
+      yrGrp.appendChild(yrBody);
+      ztBody.appendChild(yrGrp);
+
+      // 一级目录 2：按章节（与按年份同级）
+      const chGrp = App.el('div', 'grp');
+      if (App.Store.treeOpenOf('zt:byChapter', false)) chGrp.classList.add('open');
+      const chHead = App.el('div', 'grphead', '<span class="arw">▶</span>按章节<span class="cnt">' + (zt.subjectOrder || []).length + ' 科</span>');
+      chHead.onclick = function (e) { e.stopPropagation(); App.Store.setTreeOpen('zt:byChapter', chGrp.classList.toggle('open')); };
+      chGrp.appendChild(chHead);
+      const chBody = App.el('div', 'grpbody');
+      (zt.subjectOrder || Object.keys(zt.byChapter || {})).forEach(function (subj) {
+        const chMap = (zt.byChapter && zt.byChapter[subj]) || {};
+        const chNames = Object.keys(chMap);
+        if (!chNames.length) return;
+        const sub = App.el('div', 'grp');
+        const subTotal = chNames.reduce(function (n, c) { return n + chMap[c].count; }, 0);
+        const subHead = App.el('div', 'grphead', '<span class="arw">▶</span>' + App.esc(subj) + '<span class="cnt">' + subTotal + '</span>');
+        subHead.style.fontWeight = '400';
+        subHead.style.fontSize = '12.5px';
+        const subKey = 'ztch:' + subj;
+        if (App.Store.treeOpenOf(subKey, false)) sub.classList.add('open');
+        subHead.onclick = function (e) { e.stopPropagation(); App.Store.setTreeOpen(subKey, sub.classList.toggle('open')); };
+        const subBody = App.el('div', 'grpbody');
+        chNames.forEach(function (ch) {
+          const key = 'zch:' + subj + '|' + ch;
+          const active = S.filterKey === key && S.mode === 'normal';
+          const d = App.el('div', 'leaf' + (active ? ' on' : ''),
+            '<span class="dot"></span><span>' + App.esc(ch) + '</span><span class="n">' + chMap[ch].count + '</span>');
+          d.onclick = function () { openTreeKey(key, true); };
+          subBody.appendChild(d);
+        });
+        sub.appendChild(subHead);
+        sub.appendChild(subBody);
+        chBody.appendChild(sub);
+      });
+      chGrp.appendChild(chBody);
+      ztBody.appendChild(chGrp);
+
+      ztRoot.appendChild(ztBody);
+      nav.appendChild(ztRoot);
+    }
   }
 
   function renderFillInputs(q, rec, isLocked) {
@@ -660,10 +919,15 @@
           icon = '☆'; msg = '还没有已斩错题，连续答对 2 次的错题会自动归档到这里';
         } else if (S.mode === 'fav') {
           icon = '☆'; msg = '还没有收藏任何题目';
+        } else if (S.mode === 'topic') {
+          icon = '✓'; msg = '当前筛选下没有符合条件的同考点题目';
         } else if (S.mode === 'search') {
-          msg = S.keyword ? '没有找到包含「' + App.esc(S.keyword) + '」的题目或笔记' : '输入关键词搜索题干、选项或笔记';
+          msg = S.keyword ? '没有找到包含「' + App.esc(S.keyword) + '」的题目、笔记或 AI 解析' : '输入关键词搜索题干、选项、笔记或 AI 解析';
         }
-        wrap.innerHTML = '<div class="empty"><div class="big">' + icon + '</div><div>' + msg + '</div>' + extra + '</div>';
+        wrap.innerHTML = '';
+        const emptyTopicBar = renderTopicBar();
+        if (emptyTopicBar) wrap.appendChild(emptyTopicBar);
+        wrap.appendChild(App.el('div', 'empty', '<div class="big">' + icon + '</div><div>' + msg + '</div>' + extra));
         const gw = document.getElementById('emptyGoWrong');
         if (gw) {
           gw.onclick = function () {
@@ -707,8 +971,15 @@
       nb.textContent = hasNextChap ? '下一章 →' : '下一题 →';
 
       wrap.innerHTML = '';
+      const topicBar = renderTopicBar();
+      if (topicBar) {
+        wrap.appendChild(topicBar);
+      }
       if (isReviewMode()) {
         wrap.appendChild(renderReviewBar());
+      } else {
+        const bfBar = renderBankFilterBar();
+        if (bfBar) wrap.appendChild(bfBar);
       }
       const animDir = _navDir;
       _navDir = null;
@@ -842,7 +1113,12 @@
       if (freshReview) {
         tb.appendChild(App.el('span', 'left-tip', '复习自测中 · 重新作答不丢历史'));
       }
-      const aiBtn = App.el('button', 'btn sm', 'AI 解析');
+      const ztBtn = App.el('button', 'btn sm zr-btn', '题目检索');
+      ztBtn.id = 'zhentiBtn';
+      ztBtn.title = '按细分知识点检索同考点真题与模拟题';
+      ztBtn.onclick = function () { if (App.ZhentiSearch) App.ZhentiSearch.toggle(q); };
+      tb.appendChild(ztBtn);
+      const aiBtn = App.el('button', 'btn sm ai-btn' + (App.AI && App.AI.hasCache(q.id) ? ' has-cache' : ''), 'AI 解析');
       aiBtn.id = 'aiBtn';
       aiBtn.onclick = function () { if (App.AI) App.AI.toggle(q); };
       tb.appendChild(aiBtn);
@@ -881,10 +1157,13 @@
       tb.appendChild(next);
       card.appendChild(tb);
 
-      // 判定区 + AI 解析区 + 双层解析笔记区
+      // 判定区 + 题目检索区 + AI 解析区 + 双层解析笔记区
       const v = App.el('div', 'verdict');
       v.id = 'verdict';
       card.appendChild(v);
+      const zrWrap = App.el('div', 'zr-inline');
+      zrWrap.id = 'zrInline';
+      card.appendChild(zrWrap);
       const aiWrap = App.el('div', 'ai-inline');
       aiWrap.id = 'aiInline';
       card.appendChild(aiWrap);
@@ -894,6 +1173,7 @@
       updateReviewBar();
       paintState();
       renderVerdict();
+      if (App.ZhentiSearch) App.ZhentiSearch.restore(q);
       if (App.AI) App.AI.restore(q);
       App.CardUI.updateCursor(S.idx);
       if (App.Draft) App.Draft.onQuestionChange(q.id);
@@ -979,8 +1259,13 @@
         App.SRS.showUndoBar(ok ? '✓ 已提交 · 误点可撤回' : '✗ 已记错题 · 误点可撤回');
       }
 
-      // 可选：答对自动跳下一题（仅单选/多选答对，且非末题，不打断查看错题解析）
+      // 可选：判错后自动展开本机已缓存的 AI 解析（零费用，未缓存不请求）
       const prefs = App.Store.mem.prefs;
+      if (!ok && (!prefs || prefs.aiAutoOpen !== false) && App.AI && App.AI.hasCache(q.id)) {
+        App.AI.openCached(q);
+      }
+
+      // 可选：答对自动跳下一题（仅单选/多选答对，且非末题，不打断查看错题解析）
       if (ok && prefs && prefs.autoNext && !S.recite && S.idx < S.pool.length - 1) {
         _autoNextTimer = setTimeout(function () {
           QuizUI.goNext();
@@ -1086,6 +1371,10 @@
       paintState();
       renderVerdict();
       syncToolbar();
+      const prefs = App.Store.mem.prefs;
+      if (S.recite && S.cur && (!prefs || prefs.aiAutoOpen !== false) && App.AI && App.AI.hasCache(S.cur.id)) {
+        App.AI.openCached(S.cur);
+      }
     },
   };
 

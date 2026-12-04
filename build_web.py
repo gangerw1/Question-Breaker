@@ -9,6 +9,7 @@ CSS_FILES = [
     'web/css/base.css',
     'web/css/home.css',
     'web/css/quiz.css',
+    'web/css/kb.css',
     'web/css/mobile.css',
 ]
 
@@ -23,11 +24,13 @@ JS_FILES = [
     'web/js/pool.js',
     'web/js/batch-ans.js',
     'web/js/ai.js',
+    'web/js/zhenti-search.js',
     'web/js/gesture.js',
     'web/js/draft.js',
     'web/js/ui-card.js',
     'web/js/ui-quiz.js',
     'web/js/ui-home.js',
+    'web/js/ui-kb.js',
     'web/js/main.js',
 ]
 
@@ -41,7 +44,10 @@ def main():
     qs = json.loads(read_text('data/questions.json'))
     tree = json.loads(read_text('data/tree.json'))
 
-    # 精简字段，控制单文件体积，同时保留可选解析字段 exp
+    mock_kpi_path = os.path.join(BASE, 'data', 'mock_kpi.json')
+    mock_kpi = json.loads(read_text('data/mock_kpi.json')) if os.path.isfile(mock_kpi_path) else {}
+
+    # 精简字段，控制单文件体积，同时保留可选解析字段 exp 与细粒度知识点 kpi
     slim = []
     for q in qs:
         o = {
@@ -68,12 +74,31 @@ def main():
             o['blanks'] = q['blanks']
         if q.get('exp'):
             o['exp'] = q['exp']
+        kpis = mock_kpi.get(q['id'])
+        if kpis:
+            o['kpi'] = kpis
         slim.append(o)
+
+    # 合入 2007–2026 近 20 年 306 真题库
+    zhenti_path = os.path.join(BASE, 'data', 'zhenti.json')
+    zhenti_cnt = 0
+    if os.path.isfile(zhenti_path):
+        zqs = json.loads(read_text('data/zhenti.json'))
+        zhenti_cnt = len(zqs)
+        slim.extend(zqs)
+
+    ztree_path = os.path.join(BASE, 'data', 'zhenti_tree.json')
+    zhenti_tree = json.loads(read_text('data/zhenti_tree.json')) if os.path.isfile(ztree_path) else {'byYear': {}, 'byChapter': {}, 'subjectOrder': []}
+
+    kp_path = os.path.join(BASE, 'data', 'kp_dict.json')
+    kp_dict = json.loads(read_text('data/kp_dict.json')) if os.path.isfile(kp_path) else {'n': [], 'w': [], 'm': [], 'a': []}
 
     # 防止 JSON 字符串内出现 </script> 意外闭合标签
     safe_json = lambda obj: json.dumps(obj, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     data_js = safe_json(slim)
     tree_js = safe_json(tree)
+    ztree_js = safe_json(zhenti_tree)
+    kp_js = safe_json(kp_dict)
 
     ver_path = os.path.join(BASE, 'version.json')
     ver_cfg = {}
@@ -115,6 +140,8 @@ def main():
         .replace('/*__CSS__*/', css_bundle, 1)
         .replace('__DATA__', data_js, 1)
         .replace('__TREE__', tree_js, 1)
+        .replace('__ZHENTI_TREE__', ztree_js, 1)
+        .replace('__KP_DICT__', kp_js, 1)
         .replace('__APP_META__', meta_js, 1)
         .replace('__CHANGELOG__', changelog_js, 1)
         .replace('/*__JS__*/', js_bundle, 1)
@@ -126,7 +153,7 @@ def main():
 
     print(
         f'生成 {out_path}  ({len(out.encode("utf-8"))/1024:.0f} KB, '
-        f'{len(slim)} 题, {len(CSS_FILES)} CSS + {len(JS_FILES)} JS 模块)'
+        f'{len(slim)} 题 [模拟 {len(qs)} + 真题 {zhenti_cnt}], {len(CSS_FILES)} CSS + {len(JS_FILES)} JS 模块)'
     )
 
 
