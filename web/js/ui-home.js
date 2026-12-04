@@ -163,9 +163,10 @@
         dueSub.textContent = parts.join(' · ');
       } else {
         const up = App.SRS.getNextUpcoming();
+        const ebbOn = !(App.Store.mem.prefs && App.Store.mem.prefs.recordEbbinghaus === false);
         dueSub.textContent = up.ts
           ? ('下次 ' + App.formatDueDate(up.ts) + '（' + up.count + '题）')
-          : '艾宾浩斯自动排期';
+          : (ebbOn ? '艾宾浩斯自动排期' : '已关闭自动录入');
       }
     }
 
@@ -184,7 +185,8 @@
         if (ks.starred > 0) parts.push(ks.starred + ' 星标');
         kbSub.textContent = parts.length ? parts.join(' · ') : ('已沉淀 ' + ks.total + ' 条解析');
       } else {
-        kbSub.textContent = 'AI 解析自动沉淀考点';
+        const kbOn = !(App.Store.mem.prefs && App.Store.mem.prefs.recordKB === false);
+        kbSub.textContent = kbOn ? 'AI 解析自动沉淀考点' : '已关闭自动录入';
       }
     }
 
@@ -547,6 +549,42 @@
     });
     r3.appendChild(segG);
     body.appendChild(r3);
+
+    // 3.1 ~ 3.3 三个模块独立自动录入开关
+    [
+      {
+        key: 'recordWrongBook',
+        label: '错题本自动录入',
+        desc: '开启后答错题目自动收入错题本；关闭后仅记录本题作答，不自动加入错题本（已有错题不受影响）',
+      },
+      {
+        key: 'recordEbbinghaus',
+        label: '艾宾浩斯曲线自动录入',
+        desc: '开启后答错题目自动排入艾宾浩斯复习计划；关闭后不再自动新增排期（已有计划不受影响）',
+      },
+      {
+        key: 'recordKB',
+        label: '知识点狂背本自动录入',
+        desc: '开启后生成 AI 解析时自动沉淀到知识点狂背本；关闭后仅保留单题解析缓存，不自动收入狂背本',
+      },
+    ].forEach(function (cfg) {
+      const row = App.el('div', 'pref-row');
+      row.innerHTML = '<div><div class="pref-label">' + cfg.label + '</div><div class="pref-desc">' + cfg.desc + '</div></div>';
+      const isOn = prefs[cfg.key] !== false;
+      const btn = App.el('button', 'sw' + (isOn ? ' on' : ''));
+      btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+      btn.onclick = function () {
+        const nextVal = !(App.Store.mem.prefs[cfg.key] !== false);
+        const patch = {};
+        patch[cfg.key] = nextVal;
+        App.Store.setPref(patch);
+        btn.classList.toggle('on', nextVal);
+        btn.setAttribute('aria-pressed', nextVal ? 'true' : 'false');
+        if (document.getElementById('homeView').style.display !== 'none') renderHome();
+      };
+      row.appendChild(btn);
+      body.appendChild(row);
+    });
 
     // 4. DeepSeek AI 解析 Key 设置
     const rAi = App.el('div', 'pref-row');

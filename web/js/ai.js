@@ -221,7 +221,10 @@
     const note = App.Store.mem.notes && App.Store.mem.notes[q.id];
     const prof = [];
     if (mas && mas.wrongCount > 0) {
-      prof.push('历史累计错 ' + mas.wrongCount + ' 次' + (mas.inWrongBook ? '（当前在错题本中）' : '（曾错已斩）'));
+      const statusText = mas.inWrongBook
+        ? '（当前在错题本中）'
+        : (mas.wrongRemoved ? '（已从错题本移除）' : '（曾错已斩）');
+      prof.push('历史累计错 ' + mas.wrongCount + ' 次' + statusText);
     }
     if (note && Array.isArray(note.tags) && note.tags.length) {
       prof.push('已标记错因：' + note.tags.join('、'));
@@ -705,12 +708,71 @@
     App.toast('已摘录狂背结论到本题笔记');
   }
 
+  function isKBAutoRecord() {
+    const p = App.Store && App.Store.mem && App.Store.mem.prefs;
+    return !(p && p.recordKB === false);
+  }
+
+  function addToKB(qid) {
+    if (!qid) return false;
+    const rec = getRecord(qid);
+    if (!rec || !rec.text) return false;
+    saveRecord(qid, { inKB: true, kbUpdatedAt: Date.now() });
+    if (App.QuizUI && App.QuizUI.renderTree) App.QuizUI.renderTree();
+    paint();
+    App.toast('已收入知识点狂背本');
+    return true;
+  }
+
+  function removeFromKB(qid) {
+    if (!qid) return false;
+    const rec = getRecord(qid);
+    if (!rec || !rec.text || rec.inKB === false) return false;
+    const now = Date.now();
+    saveRecord(qid, { inKB: false, kbUpdatedAt: now, starred: false, starredAt: now });
+    if (App.QuizUI && App.QuizUI.renderTree) App.QuizUI.renderTree();
+    if (AI_STATE.open && AI_STATE.qid === qid) paint();
+    return true;
+  }
+
+  function removeBatchFromKB(qids) {
+    const list = Array.isArray(qids) ? qids : [];
+    const now = Date.now();
+    const batch = [];
+    list.forEach(function (qid) {
+      const rec = getRecord(qid);
+      if (!rec || !rec.text || rec.inKB === false) return;
+      batch.push(Object.assign({}, rec, {
+        id: qid,
+        inKB: false,
+        kbUpdatedAt: now,
+        starred: false,
+        starredAt: now,
+        updatedAt: now,
+      }));
+    });
+    if (batch.length && App.Store && App.Store.putBatch) {
+      App.Store.putBatch('aiCache', batch);
+      refreshBtnState(App.Pool && App.Pool.state && App.Pool.state.cur);
+      if (App.QuizUI && App.QuizUI.renderTree) App.QuizUI.renderTree();
+      if (AI_STATE.open && AI_STATE.qid && batch.some(function (r) { return r.id === AI_STATE.qid; })) paint();
+    }
+    return batch.length;
+  }
+
   function toggleStar(qid) {
     if (!qid) return false;
     const rec = getRecord(qid);
     if (!rec) return false;
     const nextStar = !rec.starred;
-    saveRecord(qid, { starred: nextStar, starredAt: Date.now() });
+    const now = Date.now();
+    const patch = { starred: nextStar, starredAt: now };
+    if (nextStar) {
+      patch.inKB = true;
+      patch.kbUpdatedAt = now;
+    }
+    saveRecord(qid, patch);
+    if (nextStar && App.QuizUI && App.QuizUI.renderTree) App.QuizUI.renderTree();
     App.toast(nextStar ? '已星标到知识点狂背本' : '已取消狂背本星标');
     return nextStar;
   }
@@ -807,6 +869,10 @@
           AI_STATE.collapsedSecs = {};
         }
         paint();
+        return;
+      }
+      if (target.closest('#aiAddKbBtn')) {
+        addToKB(q.id);
         return;
       }
       if (target.closest('#aiStarBtn')) {
@@ -935,6 +1001,9 @@
     parts.push('<button type="button" class="ai-mini-btn' + (AI_STATE.clozeOn ? ' on' : '') + '" id="aiClozeBtn" title="遮盖以题带点与狂背中的加粗词自测">挖空背诵</button>');
     parts.push('<button type="button" class="ai-mini-btn' + (AI_STATE.compactOn ? ' on' : '') + '" id="aiCompactBtn" title="折叠前半解题，只看知识锚点、以题带点与狂背">' + (AI_STATE.compactOn ? '展开全文' : '只看考点') + '</button>');
     if (curQ && !AI_STATE.busy) {
+      if (rec && rec.inKB === false) {
+        parts.push('<button type="button" class="ai-mini-btn" id="aiAddKbBtn" title="手动收入知识点狂背本">+ 狂背本</button>');
+      }
       parts.push('<button type="button" class="ai-mini-btn star' + (isStarred ? ' on' : '') + '" id="aiStarBtn" title="星标到知识点狂背本">' + (isStarred ? '★ 已星标' : '☆ 星标') + '</button>');
     }
     parts.push('</div></div>');
@@ -1290,23 +1359,43 @@
 
       if (AI_STATE.ctrl !== ctrl) return;
       if (AI_STATE.text) {
-        saveRecord(q.id, {
+        const prevRec = getRecord(q.id);
+        const now = Date.now();
+        const patch = {
           text: AI_STATE.text,
           reasoning: AI_STATE.reasoning || '',
           model: model,
-          textUpdatedAt: Date.now(),
-        });
+          textUpdatedAt: now,
+        };
+        if (isKBAutoRecord()) {
+          patch.inKB = true;
+          patch.kbUpdatedAt = now;
+        } else if (!prevRec || prevRec.inKB === false) {
+          patch.inKB = false;
+          patch.kbUpdatedAt = now;
+        }
+        saveRecord(q.id, patch);
       }
     } catch (err) {
       if (AI_STATE.ctrl !== ctrl) return;
       if (err && err.name === 'AbortError') {
         if (AI_STATE.text && AI_STATE.text.length >= 120) {
-          saveRecord(q.id, {
+          const prevRec = getRecord(q.id);
+          const now = Date.now();
+          const patch = {
             text: AI_STATE.text,
             reasoning: AI_STATE.reasoning || '',
             model: model,
-            textUpdatedAt: Date.now(),
-          });
+            textUpdatedAt: now,
+          };
+          if (isKBAutoRecord()) {
+            patch.inKB = true;
+            patch.kbUpdatedAt = now;
+          } else if (!prevRec || prevRec.inKB === false) {
+            patch.inKB = false;
+            patch.kbUpdatedAt = now;
+          }
+          saveRecord(q.id, patch);
         }
       } else {
         AI_STATE.error = (err && err.message) || '网络异常';
@@ -1590,6 +1679,10 @@
     renderRichMarkdown: renderRichMarkdown,
     renderVariantCardHtml: renderVariantCardHtml,
     toggleStar: toggleStar,
+    isKBAutoRecord: isKBAutoRecord,
+    addToKB: addToKB,
+    removeFromKB: removeFromKB,
+    removeBatchFromKB: removeBatchFromKB,
     refreshBtnState: refreshBtnState,
     getKey: getKey,
     setKey: setKey,

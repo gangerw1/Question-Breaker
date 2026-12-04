@@ -39,13 +39,21 @@
     return (target.getMonth() + 1) + '月' + target.getDate() + '日错';
   }
 
+  function getRecordPrefs() {
+    const p = (App.Store && App.Store.mem && App.Store.mem.prefs) || {};
+    return {
+      ebbinghaus: p.recordEbbinghaus !== false,
+      wrongBook: p.recordWrongBook !== false,
+    };
+  }
+
   const SRS = {
     DAYS: EBBINGHAUS_DAYS,
     nextReviewTimestamp: nextReviewTimestamp,
     getOverdueDays: getOverdueDays,
     formatLastWrong: formatLastWrong,
 
-    /** 根据一次判分结果更新长期掌握档案（绝不因重做而丢历史错次） */
+    /** 根据一次判分结果更新长期掌握档案（绝不因重做而丢历史错次，受独立录入开关控制） */
     recordResult: function (qId, isCorrect) {
       const Store = App.Store;
       const gradNeed = (Store.mem.prefs && Store.mem.prefs.graduateStreak) || 2;
@@ -53,8 +61,52 @@
       const now = Date.now();
 
       // 从未错过的题本次答对，无需额外写 mastery 表，保持轻量
-      if (isCorrect && !prev) {
-        return { mastery: null, graduatedNow: false, nextDays: 0, gradNeed: gradNeed };
+      if (isCorrect) {
+        if (!prev) {
+          return { mastery: null, graduatedNow: false, nextDays: 0, gradNeed: gradNeed };
+        }
+        if (!prev.inWrongBook && !(prev.nextReviewAt > 0)) {
+          return { mastery: prev, graduatedNow: false, nextDays: 0, gradNeed: gradNeed };
+        }
+
+        const m = Object.assign({}, prev);
+        let graduatedNow = false;
+        let nextDays = 0;
+
+        m.correctStreak = (m.correctStreak || 0) + 1;
+        if (prev.inWrongBook && m.correctStreak >= gradNeed) {
+          m.inWrongBook = false;
+          m.wrongRemoved = false;
+          graduatedNow = true;
+        }
+        if (prev.nextReviewAt > 0) {
+          const nextStage = Math.min((m.srsStage || 0) + 1, EBBINGHAUS_DAYS.length - 1);
+          m.srsStage = nextStage;
+          nextDays = EBBINGHAUS_DAYS[nextStage];
+          // 已到最后一阶且连续答对 >= gradNeed + 2 时完全毕业，不再排期
+          if (!m.inWrongBook && nextStage >= EBBINGHAUS_DAYS.length - 1 && m.correctStreak >= gradNeed + 2) {
+            m.nextReviewAt = 0;
+            nextDays = 0;
+          } else {
+            m.nextReviewAt = nextReviewTimestamp(nextDays);
+          }
+        }
+
+        m.updatedAt = now;
+        Store.put('mastery', m);
+        return { mastery: m, graduatedNow: graduatedNow, nextDays: nextDays, gradNeed: gradNeed };
+      }
+
+      const rp = getRecordPrefs();
+      if (!rp.wrongBook && !rp.ebbinghaus) {
+        return {
+          mastery: prev || null,
+          graduatedNow: false,
+          nextDays: 0,
+          gradNeed: gradNeed,
+          recordedWrong: false,
+          recordedEbb: false,
+        };
       }
 
       const m = prev ? Object.assign({}, prev) : {
@@ -62,45 +114,39 @@
         wrongCount: 0,
         correctStreak: 0,
         inWrongBook: false,
+        wrongRemoved: false,
         srsStage: 0,
         nextReviewAt: 0,
         lastWrongAt: 0,
         updatedAt: now,
       };
 
-      let graduatedNow = false;
       let nextDays = 0;
-
-      if (!isCorrect) {
-        m.wrongCount += 1;
+      if (rp.wrongBook) {
+        m.wrongCount = (m.wrongCount || 0) + 1;
         m.correctStreak = 0;
         m.inWrongBook = true;
-        m.srsStage = 0;
+        m.wrongRemoved = false;
         m.lastWrongAt = now;
+      }
+      if (rp.ebbinghaus) {
+        m.srsStage = 0;
         nextDays = EBBINGHAUS_DAYS[0];
         m.nextReviewAt = nextReviewTimestamp(nextDays);
-      } else {
-        const wasWrong = !!m.inWrongBook;
-        m.correctStreak += 1;
-        const nextStage = Math.min((m.srsStage || 0) + 1, EBBINGHAUS_DAYS.length - 1);
-        m.srsStage = nextStage;
-        nextDays = EBBINGHAUS_DAYS[nextStage];
-        if (wasWrong && m.correctStreak >= gradNeed) {
-          m.inWrongBook = false;
-          graduatedNow = true;
-        }
-        // 已到最后一阶且连续答对 >= gradNeed + 2 时完全毕业，不再排期
-        if (!m.inWrongBook && nextStage >= EBBINGHAUS_DAYS.length - 1 && m.correctStreak >= gradNeed + 2) {
-          m.nextReviewAt = 0;
-          nextDays = 0;
-        } else {
-          m.nextReviewAt = nextReviewTimestamp(nextDays);
-        }
+        if (!rp.wrongBook) m.correctStreak = 0;
+        if (!m.lastWrongAt) m.lastWrongAt = now;
       }
 
       m.updatedAt = now;
       Store.put('mastery', m);
-      return { mastery: m, graduatedNow: graduatedNow, nextDays: nextDays, gradNeed: gradNeed };
+      return {
+        mastery: m,
+        graduatedNow: false,
+        nextDays: nextDays,
+        gradNeed: gradNeed,
+        recordedWrong: rp.wrongBook,
+        recordedEbb: rp.ebbinghaus,
+      };
     },
 
     /** 手动斩题（移出错题本并清掉待复习排期）或重新加入错题本 */
@@ -113,23 +159,102 @@
         wrongCount: inWrong ? 1 : 0,
         correctStreak: 0,
         inWrongBook: inWrong,
+        wrongRemoved: false,
         srsStage: 0,
         nextReviewAt: 0,
         lastWrongAt: inWrong ? now : 0,
         updatedAt: now,
       };
       m.inWrongBook = !!inWrong;
+      m.wrongRemoved = false;
       if (inWrong) {
         if (!m.wrongCount) m.wrongCount = 1;
         m.correctStreak = 0;
-        m.srsStage = 0;
-        m.nextReviewAt = nextReviewTimestamp(EBBINGHAUS_DAYS[0]);
+        if (getRecordPrefs().ebbinghaus) {
+          m.srsStage = 0;
+          m.nextReviewAt = nextReviewTimestamp(EBBINGHAUS_DAYS[0]);
+        }
       } else {
         m.nextReviewAt = 0; // 彻底斩题不再反复推送
       }
       m.updatedAt = now;
       Store.put('mastery', m);
       return m;
+    },
+
+    /** 从艾宾浩斯模块删除复习计划（保留错题本与原题作答记录） */
+    removeFromEbbinghaus: function (qId) {
+      const Store = App.Store;
+      const prev = Store.mem.mastery[qId];
+      if (!prev || !(prev.nextReviewAt > 0)) return false;
+      const now = Date.now();
+      if (!prev.inWrongBook && !(prev.wrongCount > 0)) {
+        Store.del('mastery', qId);
+      } else {
+        Store.put('mastery', Object.assign({}, prev, {
+          nextReviewAt: 0,
+          srsStage: 0,
+          updatedAt: now,
+        }));
+      }
+      return true;
+    },
+
+    /** 批量从艾宾浩斯模块删除复习计划 */
+    removeBatchFromEbbinghaus: function (qIds) {
+      const Store = App.Store;
+      const list = Array.isArray(qIds) ? qIds : [];
+      const now = Date.now();
+      const putList = [];
+      const delList = [];
+      list.forEach(function (id) {
+        const prev = Store.mem.mastery[id];
+        if (!prev || !(prev.nextReviewAt > 0)) return;
+        if (!prev.inWrongBook && !(prev.wrongCount > 0)) {
+          delList.push(id);
+        } else {
+          putList.push(Object.assign({}, prev, {
+            nextReviewAt: 0,
+            srsStage: 0,
+            updatedAt: now,
+          }));
+        }
+      });
+      if (putList.length) Store.putBatch('mastery', putList);
+      if (delList.length) Store.delBatch('mastery', delList);
+      return putList.length + delList.length;
+    },
+
+    /** 从错题本删除记录（不影响错题本身的作答记录、错次历史、艾宾浩斯计划与笔记） */
+    removeFromWrongBook: function (qId) {
+      const Store = App.Store;
+      const prev = Store.mem.mastery[qId];
+      if (!prev || !prev.inWrongBook) return false;
+      Store.put('mastery', Object.assign({}, prev, {
+        inWrongBook: false,
+        wrongRemoved: true,
+        updatedAt: Date.now(),
+      }));
+      return true;
+    },
+
+    /** 批量从错题本删除记录（不影响错题本身的作答记录） */
+    removeBatchFromWrongBook: function (qIds) {
+      const Store = App.Store;
+      const list = Array.isArray(qIds) ? qIds : [];
+      const now = Date.now();
+      const putList = [];
+      list.forEach(function (id) {
+        const prev = Store.mem.mastery[id];
+        if (!prev || !prev.inWrongBook) return;
+        putList.push(Object.assign({}, prev, {
+          inWrongBook: false,
+          wrongRemoved: true,
+          updatedAt: now,
+        }));
+      });
+      if (putList.length) Store.putBatch('mastery', putList);
+      return putList.length;
     },
 
     /** 返回今日到期的复习队列（智能优先：逾期更久 → 未斩优先 → 记忆阶段低 → 错次多 → 原题序） */
@@ -140,7 +265,7 @@
       Object.keys(mastery).forEach(function (id) {
         const m = mastery[id];
         if (!m || !App.Pool.byId[id]) return;
-        if (m.nextReviewAt && m.nextReviewAt <= now && (m.inWrongBook || m.wrongCount > 0)) {
+        if (m.nextReviewAt && m.nextReviewAt <= now) {
           list.push(m);
         }
       });
@@ -169,11 +294,11 @@
       Object.keys(mastery).forEach(function (id) {
         const m = mastery[id];
         if (!m || !App.Pool.byId[id]) return;
-        if (m.nextReviewAt && m.nextReviewAt <= t && (m.inWrongBook || m.wrongCount > 0)) {
+        if (m.nextReviewAt && m.nextReviewAt <= t) {
           total++;
           if (getOverdueDays(m.nextReviewAt, t) > 0) overdue++;
           if (m.inWrongBook) inWrong++;
-          else consolidate++;
+          else if (m.wrongCount > 0 && !m.wrongRemoved) consolidate++;
         }
       });
       return { total: total, overdue: overdue, inWrong: inWrong, consolidate: consolidate };
@@ -201,10 +326,12 @@
     },
 
     /* ---------- 无痕撤回误点 ---------- */
-    captureUndo: function (qId) {
+    captureUndo: function (qId, extra) {
       const Store = App.Store;
       _undoSnapshot = {
         id: qId,
+        kind: (extra && extra.kind) || 'answer',
+        idx: (extra && extra.idx != null) ? extra.idx : -1,
         attempt: Store.mem.attempts[qId] ? Object.assign({}, Store.mem.attempts[qId]) : null,
         mastery: Store.mem.mastery[qId] ? Object.assign({}, Store.mem.mastery[qId]) : null,
       };
@@ -228,18 +355,25 @@
       if (bar) bar.classList.remove('show');
     },
 
-    rollbackUndo: function () {
+    rollbackUndoDetail: function () {
       if (!_undoSnapshot) return null;
       const snap = _undoSnapshot;
       _undoSnapshot = null;
       this.clearUndoBar();
       const Store = App.Store;
       const now = Date.now();
-      if (snap.attempt) Store.put('attempts', Object.assign({}, snap.attempt, { updatedAt: now }));
-      else Store.del('attempts', snap.id);
+      if (snap.kind !== 'delDue' && snap.kind !== 'delWrong') {
+        if (snap.attempt) Store.put('attempts', Object.assign({}, snap.attempt, { updatedAt: now }));
+        else Store.del('attempts', snap.id);
+      }
       if (snap.mastery) Store.put('mastery', Object.assign({}, snap.mastery, { updatedAt: now }));
       else Store.del('mastery', snap.id);
-      return snap.id;
+      return { id: snap.id, kind: snap.kind, idx: snap.idx };
+    },
+
+    rollbackUndo: function () {
+      const res = this.rollbackUndoDetail();
+      return res ? res.id : null;
     },
 
     hasUndoFor: function (qId) {

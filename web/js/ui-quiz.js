@@ -53,8 +53,10 @@
         if (mas.inWrongBook) {
           parts.push('<span class="tag grp">第 ' + stage + ' 阶 · 连对 ' + (mas.correctStreak || 0) + '/' + need + '</span>');
           if (mas.wrongCount > 0) parts.push('<span class="tag bad">错 ' + mas.wrongCount + ' 次</span>');
-        } else if (mas.wrongCount > 0) {
+        } else if (mas.wrongCount > 0 && !mas.wrongRemoved) {
           parts.push('<span class="tag ok">已斩 · 第 ' + stage + ' 阶巩固</span>');
+        } else {
+          parts.push('<span class="tag grp">第 ' + stage + ' 阶复习</span>');
         }
       }
       return parts.join('');
@@ -70,14 +72,19 @@
         const lw = App.SRS ? App.SRS.formatLastWrong(mas.lastWrongAt, now) : '';
         if (lw) parts.push('<span class="tag ghost">' + App.esc(lw) + '</span>');
       } else if (mas && mas.wrongCount > 0) {
-        parts.push('<span class="tag ok">曾错 ' + mas.wrongCount + ' 次·已斩</span>');
+        parts.push('<span class="tag ok">曾错 ' + mas.wrongCount + ' 次·' + (mas.wrongRemoved ? '已移除' : '已斩') + '</span>');
       }
       return parts.join('');
     }
 
     if (mas && mas.wrongCount > 0) {
-      parts.push('<span class="tag ' + (mas.inWrongBook ? 'bad' : 'ok') + '">' +
-        (mas.inWrongBook ? ('错 ' + mas.wrongCount + ' 次') : ('曾错 ' + mas.wrongCount + ' 次·已斩')) + '</span>');
+      if (mas.inWrongBook) {
+        parts.push('<span class="tag bad">错 ' + mas.wrongCount + ' 次</span>');
+      } else if (mas.wrongRemoved) {
+        parts.push('<span class="tag ghost">曾错 ' + mas.wrongCount + ' 次</span>');
+      } else {
+        parts.push('<span class="tag ok">曾错 ' + mas.wrongCount + ' 次·已斩</span>');
+      }
     }
     return parts.join('');
   }
@@ -175,6 +182,49 @@
       App.toast('已刷新队列（共 ' + App.Pool.state.pool.length + ' 题）');
     };
     ctrls.appendChild(refBtn);
+
+    if (S.pool.length) {
+      const clrBtn = App.el('button', 'rb-refresh rb-del', '清空');
+      clrBtn.id = 'rbClear';
+      clrBtn.type = 'button';
+      clrBtn.title = S.mode === 'due'
+        ? '清空当前艾宾浩斯复习排期（不影响错题本与原题记录）'
+        : '从错题本移除当前列表（不影响错题本身作答记录）';
+      clrBtn.onclick = function () {
+        const ids = S.pool.map(function (q) { return q.id; });
+        if (!ids.length) return;
+        const isDue = S.mode === 'due';
+        const mBody = App.el('p', 'pref-desc', isDue
+          ? ('将清空当前队列中 <b>' + ids.length + '</b> 题的艾宾浩斯复习计划。<br><br>不会影响错题本、已做记录与笔记。')
+          : ('将从错题本中移除当前列表的 <b>' + ids.length + '</b> 条记录。<br><br><b>不影响错题本身的作答记录</b>（原试卷错题状态、累计错次、艾宾浩斯计划与个人笔记均保留）。'));
+        mBody.style.fontSize = '13.5px';
+        mBody.style.color = 'var(--text)';
+        App.Modal.open({
+          title: isDue ? '清空艾宾浩斯复习记录' : '清空错题本记录',
+          body: mBody,
+          buttons: [
+            { label: '取消', cls: 'sm', onClick: function () { App.Modal.close(); } },
+            {
+              label: '确认删除 ' + ids.length + ' 条',
+              cls: 'danger sm',
+              onClick: function () {
+                App.Modal.close();
+                const cnt = isDue
+                  ? App.SRS.removeBatchFromEbbinghaus(ids)
+                  : App.SRS.removeBatchFromWrongBook(ids);
+                QuizUI.resetSessionFor(ids);
+                App.Pool.build(true);
+                App.CardUI.invalidate();
+                renderTree();
+                QuizUI.render();
+                App.toast(isDue ? ('已清空 ' + cnt + ' 条复习计划') : ('已从错题本移除 ' + cnt + ' 条记录'));
+              },
+            },
+          ],
+        });
+      };
+      ctrls.appendChild(clrBtn);
+    }
     top.appendChild(ctrls);
     bar.appendChild(top);
 
@@ -441,7 +491,8 @@
       qb.appendChild(d);
     });
     const kbCnt = Object.keys(App.Store.mem.aiCache || {}).filter(function (id) {
-      return !!(App.Pool.byId[id] && App.Store.mem.aiCache[id] && App.Store.mem.aiCache[id].text);
+      const rec = App.Store.mem.aiCache[id];
+      return !!(App.Pool.byId[id] && rec && rec.text && rec.inKB !== false);
     }).length;
     const kbLeaf = App.el(
       'div',
@@ -822,9 +873,14 @@
       const need = (App.Store.mem.prefs && App.Store.mem.prefs.graduateStreak) || 2;
       metaParts.push('累计错 ' + mas.wrongCount + ' 次 · 连续答对 ' + mas.correctStreak + '/' + need + ' 次移出');
       if (mas.nextReviewAt) metaParts.push('下次复习：' + App.formatDueDate(mas.nextReviewAt));
-    } else if (mas && mas.wrongCount > 0) {
+    } else if (mas && mas.wrongCount > 0 && !mas.wrongRemoved) {
       metaParts.push('曾错 ' + mas.wrongCount + ' 次 · 已移出错题本');
       if (mas.nextReviewAt) metaParts.push('巩固复习：' + App.formatDueDate(mas.nextReviewAt));
+    } else if (mas && mas.wrongCount > 0 && mas.wrongRemoved) {
+      metaParts.push('曾错 ' + mas.wrongCount + ' 次 · 已从错题本删除');
+      if (mas.nextReviewAt) metaParts.push('下次复习：' + App.formatDueDate(mas.nextReviewAt));
+    } else if (mas && mas.nextReviewAt) {
+      metaParts.push('已排入艾宾浩斯复习：' + App.formatDueDate(mas.nextReviewAt));
     }
     if (metaParts.length) {
       html += '<div class="verdict-meta">' + metaParts.map(App.esc).join('　|　') + '</div>';
@@ -833,7 +889,7 @@
     // 快捷操作：手动斩题 / 移回错题本 / 修改自录答案
     const acts = [];
     if (mas && mas.inWrongBook) acts.push('<button class="btn sm" id="vGradBtn">手动斩题（移出错题本）</button>');
-    else if (mas && mas.wrongCount > 0) acts.push('<button class="btn sm" id="vReAddWrong">放回错题本</button>');
+    else if ((mas && mas.wrongCount > 0) || !ok) acts.push('<button class="btn sm" id="vReAddWrong">' + (mas && mas.wrongCount > 0 ? '放回错题本' : '加入错题本') + '</button>');
     if (!q.hasAnswer) acts.push('<button class="btn sm" id="vEditAnsBtn">修改自录答案</button>');
     if (acts.length) html += '<div class="verdict-acts">' + acts.join('') + '</div>';
 
@@ -856,7 +912,8 @@
     if (reAddBtn) {
       reAddBtn.onclick = function () {
         App.SRS.setWrongBook(q.id, true);
-        App.toast('已重新加入错题本并排入明日复习');
+        const ebbOn = !(App.Store.mem.prefs && App.Store.mem.prefs.recordEbbinghaus === false);
+        App.toast(ebbOn ? '已重新加入错题本并排入明日复习' : '已加入错题本');
         refreshMetaMastery(q);
         updateReviewBar();
         renderVerdict();
@@ -1153,6 +1210,35 @@
       };
       tb.appendChild(redo);
 
+      if (S.mode === 'due' || S.mode === 'wrong') {
+        const delRec = App.el('button', 'btn sm btn-del-rec', '删除记录');
+        delRec.id = 'delRecBtn';
+        delRec.title = S.mode === 'due'
+          ? '从艾宾浩斯模块删除本题复习计划（不影响错题本与原题记录）'
+          : '从错题本删除本题记录（不影响错题本身的作答记录）';
+        delRec.onclick = function () {
+          cancelAutoNext();
+          if (App.AI && App.AI.close) App.AI.close();
+          const isDue = S.mode === 'due';
+          const curIdx = S.idx;
+          App.SRS.captureUndo(q.id, { kind: isDue ? 'delDue' : 'delWrong', idx: curIdx });
+          if (isDue) App.SRS.removeFromEbbinghaus(q.id);
+          else App.SRS.removeFromWrongBook(q.id);
+          _sessionAnswered.delete(q.id);
+          S.pool.splice(curIdx, 1);
+          if (!S.pool.length) {
+            App.Pool.build(true);
+          } else {
+            S.idx = Math.min(curIdx, S.pool.length - 1);
+          }
+          App.CardUI.invalidate();
+          renderTree();
+          QuizUI.render();
+          App.SRS.showUndoBar(isDue ? '已删除该复习记录 · 误点可撤回' : '已从错题本删除（保留原题记录）');
+        };
+        tb.appendChild(delRec);
+      }
+
       const next = App.el('button', 'btn sm tb-next', hasNextChap ? '下一章 →' : '下一题 →');
       next.onclick = QuizUI.goNext;
       tb.appendChild(next);
@@ -1267,7 +1353,13 @@
       updateHStat();
 
       if (fromSingleTap) {
-        App.SRS.showUndoBar(ok ? '✓ 已提交 · 误点可撤回' : '✗ 已记错题 · 误点可撤回');
+        let undoMsg = '✓ 已提交 · 误点可撤回';
+        if (!ok) {
+          if (srsRes && srsRes.recordedWrong) undoMsg = '✗ 已记错题 · 误点可撤回';
+          else if (srsRes && srsRes.recordedEbb) undoMsg = '✗ 已排入复习 · 误点可撤回';
+          else undoMsg = '✗ 回答错误 · 误点可撤回';
+        }
+        App.SRS.showUndoBar(undoMsg);
       }
 
       // 提交后自动 AI 解析（优先于仅错题展开缓存；触发时不自动跳下一题以免打断阅读）
@@ -1289,14 +1381,25 @@
     undoLast: function () {
       cancelAutoNext();
       if (App.AI && App.AI.close) App.AI.close();
-      const id = App.SRS.rollbackUndo();
-      if (!id) return;
+      const res = App.SRS.rollbackUndoDetail ? App.SRS.rollbackUndoDetail() : null;
+      if (!res || !res.id) return;
       if (App.haptic) App.haptic('undo');
-      _sessionAnswered.delete(id);
-      App.toast('已撤回本次作答（未留下错题记录）');
       const S = App.Pool.state;
+      if (res.kind === 'delDue' || res.kind === 'delWrong') {
+        App.Pool.build(true);
+        const restoredIdx = S.pool.findIndex(function (x) { return x.id === res.id; });
+        if (restoredIdx >= 0) S.idx = restoredIdx;
+        else if (res.idx >= 0 && S.pool.length) S.idx = Math.min(res.idx, S.pool.length - 1);
+        App.CardUI.invalidate();
+        renderTree();
+        this.render();
+        App.toast('已撤回删除');
+        return;
+      }
+      _sessionAnswered.delete(res.id);
+      App.toast('已撤回本次作答（未留下错题记录）');
       renderTree();
-      if (S.cur && S.cur.id === id) {
+      if (S.cur && S.cur.id === res.id) {
         this.render();
         App.CardUI.updateSingle(S.idx);
       }

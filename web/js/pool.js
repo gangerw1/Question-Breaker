@@ -192,7 +192,7 @@
         const m = mastery[id];
         if (!m || !Pool.byId[id]) return;
         if (mode === 'due') {
-          if (m.nextReviewAt && m.nextReviewAt <= now && (m.inWrongBook || m.wrongCount > 0)) rows.push(m);
+          if (m.nextReviewAt && m.nextReviewAt <= now) rows.push(m);
         } else if (mode === 'wrong') {
           if (m.inWrongBook) rows.push(m);
         }
@@ -209,7 +209,7 @@
       } else if (mode === 'graduated') {
         Object.keys(mem.mastery).forEach(function (id) {
           const m = mem.mastery[id];
-          if (m && !m.inWrongBook && m.wrongCount > 0 && Pool.byId[id]) ids.push(id);
+          if (m && !m.inWrongBook && m.wrongCount > 0 && !m.wrongRemoved && Pool.byId[id]) ids.push(id);
         });
       } else if (mode === 'fav') {
         ids = Object.keys(mem.fav).filter(function (id) { return !!Pool.byId[id]; });
@@ -516,7 +516,7 @@
         const rows = [];
         Object.keys(Store.mem.mastery).forEach(function (id) {
           const m = Store.mem.mastery[id];
-          if (m && !m.inWrongBook && m.wrongCount > 0 && Pool.byId[id]) rows.push(m);
+          if (m && !m.inWrongBook && m.wrongCount > 0 && !m.wrongRemoved && Pool.byId[id]) rows.push(m);
         });
         rows.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
         p = rows.map(function (m) { return Pool.byId[m.id]; });
@@ -667,7 +667,7 @@
         const m = mem.mastery[id];
         if (!m || !Pool.byId[id]) return;
         if (m.inWrongBook) wrongNow++;
-        else if (m.wrongCount > 0) gradCount++;
+        else if (m.wrongCount > 0 && !m.wrongRemoved) gradCount++;
       });
       return {
         total: DATA.length,

@@ -18,6 +18,9 @@
     aiModel: 'deepseek-chat',
     aiAutoOpen: true,
     aiAutoExplain: false,
+    recordEbbinghaus: true,
+    recordKB: true,
+    recordWrongBook: true,
   };
 
   function emptyTombstones() {
@@ -833,14 +836,19 @@
             const useIncStar = incStarTs > curStarTs;
             const starCurAhead = curStarTs > incStarTs;
 
+            const curKbTs = cur.kbUpdatedAt || 0;
+            const incKbTs = inc.kbUpdatedAt || 0;
+            const useIncKb = incKbTs > curKbTs;
+            const kbCurAhead = curKbTs > incKbTs;
+
             const fu = mergeFollowups(cur, inc);
 
-            if (useIncText || useIncStar || fu.changedFromCur) {
+            if (useIncText || useIncStar || useIncKb || fu.changedFromCur) {
               const merged = {
                 id: id,
                 text: useIncText ? inc.text : cur.text,
                 textUpdatedAt: Math.max(curTextTs, incTextTs),
-                updatedAt: Math.max(cur.updatedAt || 0, inc.updatedAt || 0, curTextTs, incTextTs, curStarTs, incStarTs),
+                updatedAt: Math.max(cur.updatedAt || 0, inc.updatedAt || 0, curTextTs, incTextTs, curStarTs, incStarTs, curKbTs, incKbTs),
               };
               const src = useIncText ? inc : cur;
               if (src.reasoning) merged.reasoning = src.reasoning;
@@ -853,11 +861,17 @@
                 merged.starred = finalStar;
                 merged.starredAt = finalStarTs;
               }
+              const finalInKB = useIncKb ? (inc.inKB !== false) : (cur.inKB !== false);
+              const finalKbTs = Math.max(curKbTs, incKbTs);
+              if (!finalInKB || finalKbTs) {
+                merged.inKB = finalInKB;
+                merged.kbUpdatedAt = finalKbTs;
+              }
               aiBatch.push(merged);
               mergedAi++;
               remoteApplied = true;
             }
-            if (textCurAhead || starCurAhead || fu.curAhead) {
+            if (textCurAhead || starCurAhead || kbCurAhead || fu.curAhead) {
               localAhead = true;
             }
           });

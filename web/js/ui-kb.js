@@ -21,7 +21,7 @@
     Object.keys(aiMap).forEach(function (id) {
       const rec = aiMap[id];
       const q = App.Pool && App.Pool.byId && App.Pool.byId[id];
-      if (!rec || !rec.text || !q) return;
+      if (!rec || !rec.text || rec.inKB === false || !q) return;
       const parsed = App.AI && App.AI.parse ? App.AI.parse(rec.text, q) : null;
       if (!parsed) return;
       const m = mastery[id];
@@ -33,6 +33,7 @@
         subj: q.subject || '其他',
         wrongCount: (m && m.wrongCount) || 0,
         inWrongBook: !!(m && m.inWrongBook),
+        wrongRemoved: !!(m && m.wrongRemoved),
         starred: !!rec.starred,
         followups: Array.isArray(rec.followups) ? rec.followups : [],
         updatedAt: rec.updatedAt || 0,
@@ -256,6 +257,16 @@
     }
     parts.push('</div>');
 
+    if (filtered.length) {
+      const hasFilter = KB_STATE.scope !== 'all' || KB_STATE.subj !== 'all' || !!KB_STATE.tag || !!kw;
+      parts.push(
+        '<div class="kb-list-bar">' +
+        '<span>当前显示 <b>' + filtered.length + '</b> 条记录</span>' +
+        '<button type="button" class="kb-clear-btn" id="kbClearBtn">' + (hasFilter ? '清空当前筛选' : '清空全部记录') + '</button>' +
+        '</div>'
+      );
+    }
+
     // 卡片列表
     if (!filtered.length) {
       parts.push('<div class="kb-empty sm"><div class="kb-empty-t">当前筛选条件下没有匹配的知识点卡片</div></div>');
@@ -275,8 +286,10 @@
         parts.push('<span class="kb-coord" title="' + App.esc(p.coord || q.paper) + '">' + App.esc(p.coord || App.shorten(q.paper)) + '</span>');
         if (it.inWrongBook) {
           parts.push('<span class="tag bad">错 ' + it.wrongCount + ' 次</span>');
-        } else if (it.wrongCount > 0) {
+        } else if (it.wrongCount > 0 && !it.wrongRemoved) {
           parts.push('<span class="tag ok">已斩</span>');
+        } else if (it.wrongCount > 0 && it.wrongRemoved) {
+          parts.push('<span class="tag ghost">曾错 ' + it.wrongCount + ' 次</span>');
         }
         parts.push(
           '<button type="button" class="kb-star-btn' + (it.starred ? ' on' : '') + '" data-star="' + App.esc(it.id) + '" title="星标重点">' +
@@ -371,6 +384,7 @@
           );
         }
         parts.push('<button type="button" class="kb-act-btn" data-openq="' + App.esc(it.id) + '">查看原题</button>');
+        parts.push('<button type="button" class="kb-act-btn del" data-delkb="' + App.esc(it.id) + '" title="从知识点狂背本删除此条记录">删除</button>');
         if (related.length) {
           parts.push(
             '<button type="button" class="kb-act-btn pri" data-drillcard="' + App.esc(it.id) + '">' +
@@ -384,10 +398,10 @@
     }
 
     body.innerHTML = parts.join('');
-    bindBodyEvents(body, allItems);
+    bindBodyEvents(body, allItems, filtered);
   }
 
-  function bindBodyEvents(body, allItems) {
+  function bindBodyEvents(body, allItems, filteredItems) {
     const byId = {};
     allItems.forEach(function (it) { byId[it.id] = it; });
 
@@ -496,6 +510,65 @@
         const qid = moreBtn.dataset.more;
         KB_STATE.expandedMore[qid] = !KB_STATE.expandedMore[qid];
         render();
+        return;
+      }
+
+      const delBtn = target.closest('[data-delkb]');
+      if (delBtn) {
+        const qid = delBtn.dataset.delkb;
+        const it = byId[qid];
+        const titleLabel = it ? (it.parsed.coord || App.shorten(it.q.paper)) : '该条记录';
+        const mBody = App.el('p', 'pref-desc',
+          '将从知识点狂背本中删除「<b>' + App.esc(titleLabel) + '</b>」。<br><br>' +
+          '不会影响本题作答记录、错题本历史与笔记；若日后在原题页点击「+ 狂背本」或星标可重新收入。');
+        mBody.style.fontSize = '13.5px';
+        mBody.style.color = 'var(--text)';
+        App.Modal.open({
+          title: '删除狂背本记录',
+          body: mBody,
+          buttons: [
+            { label: '取消', cls: 'sm', onClick: function () { App.Modal.close(); } },
+            {
+              label: '确认删除',
+              cls: 'danger sm',
+              onClick: function () {
+                App.Modal.close();
+                if (App.AI && App.AI.removeFromKB && App.AI.removeFromKB(qid)) {
+                  render();
+                  App.toast('已从知识点狂背本删除该记录');
+                }
+              },
+            },
+          ],
+        });
+        return;
+      }
+
+      if (target.closest('#kbClearBtn')) {
+        const targets = (filteredItems || []).map(function (it) { return it.id; });
+        if (!targets.length) return;
+        const mBody = App.el('p', 'pref-desc',
+          '将从知识点狂背本中删除当前列表的 <b>' + targets.length + '</b> 条记录。<br><br>' +
+          '不会影响原题作答记录、错题本、个人笔记与单题 AI 解析缓存。');
+        mBody.style.fontSize = '13.5px';
+        mBody.style.color = 'var(--text)';
+        App.Modal.open({
+          title: '批量删除狂背本记录',
+          body: mBody,
+          buttons: [
+            { label: '取消', cls: 'sm', onClick: function () { App.Modal.close(); } },
+            {
+              label: '确认删除 ' + targets.length + ' 条',
+              cls: 'danger sm',
+              onClick: function () {
+                App.Modal.close();
+                const cnt = App.AI && App.AI.removeBatchFromKB ? App.AI.removeBatchFromKB(targets) : 0;
+                render();
+                App.toast('已删除 ' + cnt + ' 条狂背本记录');
+              },
+            },
+          ],
+        });
         return;
       }
 
